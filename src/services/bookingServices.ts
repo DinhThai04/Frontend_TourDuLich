@@ -45,6 +45,10 @@ const bookingServices = {
   getListOfCustomersByBookingId: (id: number): Promise<ApiResponse<CustomerResponse[]>> => {
     return axiosClient.get(`${CUSTOMER_API}/booking/${id}`);
   },
+
+  getTicketToken: (id: number | string, signal?: AbortSignal): Promise<ApiResponse<{ token: string; expiresAt: string }>> => {
+    return axiosClient.get(`/booking/bookings/${id}/ticket-token`, { signal });
+  },
 };
 
 export default bookingServices;
