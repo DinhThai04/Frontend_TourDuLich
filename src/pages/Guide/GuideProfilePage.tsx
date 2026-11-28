@@ -135,95 +135,99 @@ export default function GuideProfilePage() {
         <Card><Spin /></Card>
       )}
 
-      {profile && (
-        <>
-          <Card title="Thông tin thẻ hành nghề (chỉ đọc)">
-            <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
-              <Descriptions.Item label="Mã HDV">{profile.guideCode || `#${profile.id}`}</Descriptions.Item>
-              <Descriptions.Item label="Họ và tên">{profile.fullName || profile.name || '—'}</Descriptions.Item>
-              <Descriptions.Item label="Số thẻ HDV">{profile.licenseNo || '—'}</Descriptions.Item>
-              <Descriptions.Item label="Loại thẻ">
-                {profile.licenseType ? LICENSE_TYPE_LABELS[profile.licenseType] : '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label="Hạn thẻ">
-                {profile.licenseExpiry ? formatAdminDatetime(profile.licenseExpiry) : '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label="Trạng thái sẵn sàng">
-                {statusMeta ? <AdminStatus tone={statusMeta.tone}>{statusMeta.label}</AdminStatus> : '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label="Chuyên tuyến" span={2}>
-                {profile.specialties || '—'}
-              </Descriptions.Item>
-            </Descriptions>
-          </Card>
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+        <div className="min-w-0 space-y-4">
+          {profile && (
+            <>
+              <Card title="Thông tin thẻ hành nghề (chỉ đọc)">
+                <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
+                  <Descriptions.Item label="Mã HDV">{profile.guideCode || `#${profile.id}`}</Descriptions.Item>
+                  <Descriptions.Item label="Họ và tên">{profile.fullName || profile.name || '—'}</Descriptions.Item>
+                  <Descriptions.Item label="Số thẻ HDV">{profile.licenseNo || '—'}</Descriptions.Item>
+                  <Descriptions.Item label="Loại thẻ">
+                    {profile.licenseType ? LICENSE_TYPE_LABELS[profile.licenseType] : '—'}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Hạn thẻ">
+                    {profile.licenseExpiry ? formatAdminDatetime(profile.licenseExpiry) : '—'}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Trạng thái sẵn sàng">
+                    {statusMeta ? <AdminStatus tone={statusMeta.tone}>{statusMeta.label}</AdminStatus> : '—'}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Chuyên tuyến" span={2}>
+                    {profile.specialties || '—'}
+                  </Descriptions.Item>
+                </Descriptions>
+              </Card>
 
-          <Card title="Thông tin cá nhân có thể cập nhật">
-            <Form form={profileForm} layout="vertical" onFinish={values => void handleSaveProfile(values)}>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Form.Item name="publicPhone" label="Số điện thoại công khai (hiển thị cho khách trước 24h)">
-                  <Input maxLength={20} placeholder="Ví dụ: 0901234567" />
-                </Form.Item>
-                <Form.Item name="avatarUrl" label="Đường dẫn ảnh đại diện">
-                  <Input maxLength={500} placeholder="https://..." />
-                </Form.Item>
-              </div>
-              <Form.Item name="languages" label="Ngoại ngữ">
-                <Select
-                  mode="tags"
-                  placeholder="Chọn hoặc nhập ngoại ngữ"
-                  options={LANGUAGE_OPTIONS.map(lang => ({ value: lang, label: lang }))}
-                />
-              </Form.Item>
-              <div className="flex justify-end">
-                <Button type="primary" htmlType="submit" loading={savingProfile}>
-                  Lưu thay đổi
-                </Button>
-              </div>
-            </Form>
-          </Card>
-        </>
-      )}
-
-      <Card
-        title="Lịch nghỉ phép / Không sẵn sàng"
-        extra={
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setUnavailModalOpen(true)}>
-            Đăng ký lịch nghỉ
-          </Button>
-        }
-      >
-        {unavailQuery.error && <Alert showIcon type="error" message={unavailQuery.error} className="mb-3" />}
-        <List
-          loading={unavailQuery.loading}
-          dataSource={unavailQuery.data ?? []}
-          rowKey="id"
-          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có lịch nghỉ nào." /> }}
-          renderItem={item => (
-            <List.Item
-              actions={[
-                <Popconfirm
-                  key="delete"
-                  title="Hủy lịch nghỉ này?"
-                  okText="Xác nhận"
-                  cancelText="Hủy"
-                  onConfirm={() => void handleDeleteUnavailability(item.id)}
-                >
-                  <Button type="text" danger size="small" icon={<DeleteOutlined />}>
-                    Hủy
-                  </Button>
-                </Popconfirm>,
-              ]}
-            >
-              <div>
-                <div className="font-medium text-[#134E48]">
-                  {formatAdminDatetime(item.startAt)} → {formatAdminDatetime(item.endAt)}
-                </div>
-                {item.reason && <div className="text-xs text-[#64748B]">{item.reason}</div>}
-              </div>
-            </List.Item>
+              <Card title="Thông tin cá nhân có thể cập nhật">
+                <Form form={profileForm} layout="vertical" onFinish={values => void handleSaveProfile(values)}>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Form.Item name="publicPhone" label="Số điện thoại công khai">
+                      <Input maxLength={20} placeholder="Ví dụ: 0901234567" />
+                    </Form.Item>
+                    <Form.Item name="avatarUrl" label="Đường dẫn ảnh đại diện">
+                      <Input maxLength={500} placeholder="https://..." />
+                    </Form.Item>
+                  </div>
+                  <Form.Item name="languages" label="Ngoại ngữ">
+                    <Select
+                      mode="tags"
+                      placeholder="Chọn hoặc nhập ngoại ngữ"
+                      options={LANGUAGE_OPTIONS.map(lang => ({ value: lang, label: lang }))}
+                    />
+                  </Form.Item>
+                  <div className="flex justify-end">
+                    <Button type="primary" htmlType="submit" loading={savingProfile}>
+                      Lưu thay đổi
+                    </Button>
+                  </div>
+                </Form>
+              </Card>
+            </>
           )}
-        />
-      </Card>
+        </div>
+
+        <Card
+          title="Lịch nghỉ phép / Không sẵn sàng"
+          extra={
+            <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => setUnavailModalOpen(true)}>
+              Đăng ký lịch nghỉ
+            </Button>
+          }
+        >
+          {unavailQuery.error && <Alert showIcon type="error" message={unavailQuery.error} className="mb-3" />}
+          <List
+            loading={unavailQuery.loading}
+            dataSource={unavailQuery.data ?? []}
+            rowKey="id"
+            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có lịch nghỉ nào." /> }}
+            renderItem={item => (
+              <List.Item
+                actions={[
+                  <Popconfirm
+                    key="delete"
+                    title="Hủy lịch nghỉ này?"
+                    okText="Xác nhận"
+                    cancelText="Hủy"
+                    onConfirm={() => void handleDeleteUnavailability(item.id)}
+                  >
+                    <Button type="text" danger size="small" icon={<DeleteOutlined />}>
+                      Hủy
+                    </Button>
+                  </Popconfirm>,
+                ]}
+              >
+                <div className="min-w-0">
+                  <div className="font-medium text-[#134E48]">
+                    {formatAdminDatetime(item.startAt)} → {formatAdminDatetime(item.endAt)}
+                  </div>
+                  {item.reason && <div className="text-xs text-[#64748B] break-words">{item.reason}</div>}
+                </div>
+              </List.Item>
+            )}
+          />
+        </Card>
+      </div>
 
       <Modal
         title="Đăng ký lịch nghỉ phép"

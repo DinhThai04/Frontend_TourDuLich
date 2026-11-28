@@ -54,7 +54,7 @@ export default function GuideNotificationsPage() {
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <Typography.Title level={3} className="!mb-0 !text-[#134E48]">
             Thông báo
           </Typography.Title>
@@ -99,17 +99,17 @@ export default function GuideNotificationsPage() {
               className={`!px-3 cursor-pointer rounded-lg transition hover:bg-[#F3F8F7] ${!item.readAt ? 'bg-[#F8FAFA]' : ''}`}
               onClick={() => void markRead(item)}
             >
-              <div className="w-full space-y-1">
+              <div className="min-w-0 w-full space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Space wrap>
-                    <strong className="text-[#134E48]">{item.title}</strong>
+                    <strong className="break-words text-[#134E48]">{item.title}</strong>
                     {!item.readAt && <AdminStatus tone="info">Mới</AdminStatus>}
                   </Space>
                   <Typography.Text type="secondary" className="text-xs">
                     {formatAdminDatetime(item.createdAt)}
                   </Typography.Text>
                 </div>
-                {item.body && <p className="mb-0 text-sm text-[#475569]">{item.body}</p>}
+                {item.body && <p className="mb-0 break-words text-sm text-[#475569]">{item.body}</p>}
               </div>
             </List.Item>
           )}

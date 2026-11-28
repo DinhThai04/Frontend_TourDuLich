@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Alert, Button, Card, Empty, Input, List, Modal, Pagination, Space, Tabs, Tag, Typography, message } from 'antd';
-import { EnvironmentOutlined, QrcodeOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Alert, Button, Card, Empty, Input, Modal, Pagination, Progress, Space, Spin, Tabs, Tag, Typography, message } from 'antd';
+import { CalendarOutlined, EnvironmentOutlined, QrcodeOutlined, ReloadOutlined, TeamOutlined } from '@ant-design/icons';
 import { AdminStatus } from '@/components/Admin/Shared/AdminStatus';
 import { formatAdminDatetime } from '@/components/Admin/Shared/adminDate';
 import { ASSIGNMENT_LABELS, PHASE_LABELS, REPORT_LABELS } from '@/constants/hdvLabels';
@@ -72,11 +72,13 @@ export default function GuideTripsPage() {
   };
 
   const items = data?.items ?? [];
+  const pendingAckCount = items.filter(item => item.assignmentStatus === 'ASSIGNED').length;
+  const totalPassengersSum = items.reduce((sum, item) => sum + (item.totalPassengers ?? 0), 0);
 
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <Typography.Title level={3} className="!mb-0 !text-[#134E48]">
             Chuyến được phân công
           </Typography.Title>
@@ -89,6 +91,21 @@ export default function GuideTripsPage() {
         </Button>
       </div>
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-[#DDE9E6] bg-white px-4 py-3">
+          <div className="text-xs font-medium text-[#64748B]">Chuyến trong mục này</div>
+          <div className="mt-1 text-2xl font-bold text-[#134E48]">{data?.total ?? items.length}</div>
+        </div>
+        <div className="rounded-xl border border-[#DDE9E6] bg-white px-4 py-3">
+          <div className="text-xs font-medium text-[#64748B]">Chờ xác nhận nhận chuyến</div>
+          <div className="mt-1 text-2xl font-bold text-[#B45309]">{pendingAckCount}</div>
+        </div>
+        <div className="rounded-xl border border-[#DDE9E6] bg-white px-4 py-3">
+          <div className="text-xs font-medium text-[#64748B]">Tổng hành khách (trang này)</div>
+          <div className="mt-1 text-2xl font-bold text-[#134E48]">{totalPassengersSum}</div>
+        </div>
+      </div>
+
       <Card styles={{ body: { paddingTop: 8 } }}>
         <Tabs
           activeKey={scope}
@@ -98,72 +115,90 @@ export default function GuideTripsPage() {
 
         {error && <Alert showIcon type="error" message={error} className="mb-4" />}
 
-        <List
-          loading={loading}
-          dataSource={items}
-          rowKey="departureId"
-          locale={{
-            emptyText: (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="Không có chuyến nào trong danh mục này."
-              />
-            ),
-          }}
-          renderItem={item => {
-            const phaseMeta = PHASE_LABELS[item.phase];
-            const assignMeta = item.assignmentStatus ? ASSIGNMENT_LABELS[item.assignmentStatus] : undefined;
-            const reportMeta = item.reportStatus ? REPORT_LABELS[item.reportStatus] : undefined;
-            const total = item.totalPassengers ?? 0;
-            const boarded = item.boardedPassengers ?? 0;
-            const isBusy = busyId === item.departureId;
+        {loading && !items.length ? (
+          <div className="py-10 text-center">
+            <Spin />
+          </div>
+        ) : items.length === 0 ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description="Không có chuyến nào trong danh mục này."
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {items.map(item => {
+              const phaseMeta = PHASE_LABELS[item.phase];
+              const assignMeta = item.assignmentStatus ? ASSIGNMENT_LABELS[item.assignmentStatus] : undefined;
+              const reportMeta = item.reportStatus ? REPORT_LABELS[item.reportStatus] : undefined;
+              const total = item.totalPassengers ?? 0;
+              const boarded = item.boardedPassengers ?? 0;
+              const boardingPercent = total > 0 ? Math.min(100, Math.round((boarded / total) * 100)) : 0;
+              const isBusy = busyId === item.departureId;
 
-            return (
-              <List.Item className="!block !px-0 !py-4">
-                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Typography.Title level={5} className="!mb-0 !text-[#134E48]">
+              return (
+                <article
+                  key={item.departureId}
+                  className="flex min-w-0 flex-col justify-between gap-4 rounded-xl border border-[#DDE9E6] bg-[#FBFDFD] p-4 transition hover:border-[#1F7A6E]"
+                >
+                  <div className="min-w-0 space-y-2.5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <Typography.Title level={5} className="!mb-0 !text-[#134E48] break-words">
                         {item.tourName || item.tourCode || `Lịch #${item.departureId}`}
                       </Typography.Title>
-                      {item.tourCode && <Tag>{item.tourCode}</Tag>}
+                      {item.tourCode && <Tag className="mr-0">{item.tourCode}</Tag>}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
                       {phaseMeta && <AdminStatus tone={phaseMeta.tone}>{phaseMeta.label}</AdminStatus>}
                       {assignMeta && <AdminStatus tone={assignMeta.tone}>{assignMeta.label}</AdminStatus>}
                       {reportMeta && <AdminStatus tone={reportMeta.tone}>Báo cáo: {reportMeta.label}</AdminStatus>}
                     </div>
 
-                    <div className="text-sm text-[#475569]">
-                      Khởi hành: <strong>{item.startAt ? formatAdminDatetime(item.startAt) : '—'}</strong>
-                      {item.endAt && <> → {formatAdminDatetime(item.endAt)}</>}
+                    <div className="space-y-1 text-sm text-[#475569]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <CalendarOutlined className="text-[#1F7A6E]" />
+                        <span>
+                          <strong>{item.startAt ? formatAdminDatetime(item.startAt) : '—'}</strong>
+                          {item.endAt && <> → {formatAdminDatetime(item.endAt)}</>}
+                        </span>
+                      </div>
+
+                      {item.primaryMeetingPoint?.address && (
+                        <div className="flex items-start gap-1.5 text-xs text-[#64748B]">
+                          <EnvironmentOutlined className="mt-0.5 shrink-0 text-[#1F7A6E]" />
+                          <span className="break-words">
+                            {item.primaryMeetingPoint.address}
+                            {item.primaryMeetingPoint.gatherTime && ` · Tập trung ${item.primaryMeetingPoint.gatherTime.slice(0, 5)}`}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
-                    {item.primaryMeetingPoint?.address && (
-                      <div className="text-xs text-[#64748B]">
-                        <EnvironmentOutlined className="mr-1" />
-                        {item.primaryMeetingPoint.address}
-                        {item.primaryMeetingPoint.gatherTime && ` · Tập trung ${item.primaryMeetingPoint.gatherTime.slice(0, 5)}`}
+                    <div className="rounded-lg border border-[#E6EFED] bg-white px-3 py-2">
+                      <div className="flex items-center justify-between text-xs text-[#475569]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <TeamOutlined className="text-[#1F7A6E]" />
+                          Đã lên xe: <strong>{boarded}/{total}</strong>
+                        </span>
+                        {item.vehicleType && <span className="text-[#64748B]">{item.vehicleType}</span>}
                       </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-[#475569]">
-                      <span>
-                        Hành khách: <strong>{boarded}/{total}</strong> đã lên xe
-                      </span>
-                      {item.vehicleType && <span>Phương tiện: {item.vehicleType}</span>}
+                      {total > 0 && (
+                        <Progress
+                          percent={boardingPercent}
+                          size="small"
+                          showInfo={false}
+                          strokeColor="#1F7A6E"
+                          className="!mb-0 !mt-1"
+                        />
+                      )}
                     </div>
                   </div>
 
-                  <Space wrap>
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E6EFED] pt-3">
                     {item.assignmentStatus === 'ASSIGNED' && (
                       <>
                         <Button
-                          type="primary"
-                          loading={isBusy}
-                          onClick={() => void handleAcknowledge(item.departureId)}
-                        >
-                          Xác nhận nhận chuyến
-                        </Button>
-                        <Button
+                          size="small"
                           danger
                           disabled={isBusy}
                           onClick={() => {
@@ -173,10 +208,19 @@ export default function GuideTripsPage() {
                         >
                           Từ chối
                         </Button>
+                        <Button
+                          size="small"
+                          type="primary"
+                          loading={isBusy}
+                          onClick={() => void handleAcknowledge(item.departureId)}
+                        >
+                          Xác nhận nhận chuyến
+                        </Button>
                       </>
                     )}
                     {(item.phase === 'BOARDING' || item.phase === 'IN_PROGRESS' || item.phase === 'OVERDUE_UNCONFIRMED') && (
                       <Button
+                        size="small"
                         icon={<QrcodeOutlined />}
                         onClick={() => navigate(`/van-hanh-chuyen/quet-qr/${item.departureId}`)}
                       >
@@ -184,17 +228,18 @@ export default function GuideTripsPage() {
                       </Button>
                     )}
                     <Button
+                      size="small"
                       type={item.assignmentStatus === 'ASSIGNED' ? 'default' : 'primary'}
                       onClick={() => navigate(`/van-hanh-chuyen/chuyen/${item.departureId}`)}
                     >
                       Vận hành chuyến
                     </Button>
-                  </Space>
-                </div>
-              </List.Item>
-            );
-          }}
-        />
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
 
         {(data?.total ?? 0) > pageSize && (
           <div className="mt-4 flex justify-end">

@@ -11,6 +11,7 @@ import {
   Input,
   List,
   Modal,
+  Progress,
   Select,
   Space,
   Spin,
@@ -175,6 +176,11 @@ export default function GuideTripDetailPage() {
     : false;
 
   const allPassengers = manifest?.passengers ?? [];
+  const boardedCount = allPassengers.filter(hasBoarded).length;
+  const returnedCount = allPassengers.filter(p => p.status === 'RETURNED').length;
+  const noShowCount = allPassengers.filter(p => p.status === 'NO_SHOW').length;
+  const boardingPct = allPassengers.length > 0 ? Math.min(100, Math.round((boardedCount / allPassengers.length) * 100)) : 0;
+
   const pickupOptions = [...new Set(allPassengers.map(item => item.meetingPointName).filter((v): v is string => !!v))];
   const queryNorm = passengerQuery.trim().toLocaleLowerCase('vi');
   const visiblePassengers = allPassengers.filter(item =>
@@ -246,328 +252,386 @@ export default function GuideTripDetailPage() {
       )}
 
       {manifest && (
-        <Card>
-          <div className="mb-4 space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Typography.Title level={4} className="!mb-0 !text-[#134E48]">
-                {tourTitle || departure?.tourCode || `Lịch khởi hành #${departureId}`}
-              </Typography.Title>
-              {departure?.tourCode && <Tag>{departure.tourCode}</Tag>}
-              {phaseMeta && <AdminStatus tone={phaseMeta.tone}>{phaseMeta.label}</AdminStatus>}
-              {assignMeta && <AdminStatus tone={assignMeta.tone}>{assignMeta.label}</AdminStatus>}
-            </div>
-            {departure && (
-              <Typography.Text type="secondary">
-                {formatAdminDatetime(departure.departureDate)} → {formatAdminDatetime(departure.returnDate)}
-              </Typography.Text>
-            )}
-          </div>
-
-          {manifest.guideAssignmentStatus === 'ASSIGNED' && (
-            <Alert
-              showIcon
-              type="warning"
-              className="!mb-4"
-              message="Bạn được phân công phụ trách chuyến này"
-              description="Vui lòng xác nhận nhận chuyến hoặc thông báo từ chối để điều hành viên sắp xếp kịp thời."
-              action={
-                <Space wrap>
-                  <Button
-                    type="primary"
-                    size="small"
-                    loading={busy}
-                    onClick={() => void runManifestAction(() => departureManifest.acknowledgeGuide(departureId), 'Đã xác nhận nhận chuyến.')}
-                  >
-                    Xác nhận nhận chuyến
-                  </Button>
-                  <Button danger size="small" disabled={busy} onClick={() => setDeclineOpen(true)}>
-                    Từ chối
-                  </Button>
-                </Space>
-              }
-            />
-          )}
-
-          {phase === 'OVERDUE_UNCONFIRMED' && (
-            <Alert
-              showIcon
-              type="warning"
-              className="!mb-4"
-              message="Quá giờ chưa xác nhận xuất phát"
-              description="Vui lòng xác nhận thời điểm xe đã xuất phát. Khi điểm danh muộn, hệ thống yêu cầu nhập ghi chú."
-              action={
-                <Button type="primary" size="small" onClick={() => setConfirmOpen(true)}>
-                  Xác nhận xuất phát
-                </Button>
-              }
-            />
-          )}
-
-          <Tabs
-            activeKey={activeTab}
-            onChange={key => setParams({ tab: key })}
-            items={[
-              {
-                key: 'tong-quan',
-                label: 'Tổng quan',
-                children: (
-                  <div className="space-y-4">
-                    <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
-                      <Descriptions.Item label="Mã lịch">#{departureId}</Descriptions.Item>
-                      <Descriptions.Item label="Trạng thái chuyến">
-                        {phaseMeta ? <AdminStatus tone={phaseMeta.tone}>{phaseMeta.label}</AdminStatus> : '—'}
-                      </Descriptions.Item>
-                      <Descriptions.Item label="Khởi hành dự kiến">
-                        {departure?.departureDate ? formatAdminDatetime(departure.departureDate) : '—'}
-                      </Descriptions.Item>
-                      <Descriptions.Item label="Trở về dự kiến">
-                        {departure?.returnDate ? formatAdminDatetime(departure.returnDate) : '—'}
-                      </Descriptions.Item>
-                      <Descriptions.Item label="Xuất phát thực tế">
-                        {manifest.actualDepartureAt ? formatAdminDatetime(manifest.actualDepartureAt) : 'Chưa xác nhận'}
-                      </Descriptions.Item>
-                      <Descriptions.Item label="Hành khách đã lên xe">
-                        {allPassengers.filter(hasBoarded).length} / {allPassengers.length}
-                      </Descriptions.Item>
-                    </Descriptions>
-
-                    {(phase === 'BOARDING' || phase === 'OVERDUE_UNCONFIRMED') && !manifest.actualDepartureAt && (
-                      <Button type="primary" onClick={() => setConfirmOpen(true)}>
-                        Xác nhận xe đã xuất phát
-                      </Button>
-                    )}
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <aside className="space-y-4 lg:sticky lg:top-20">
+            <Card>
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Typography.Title level={4} className="!mb-0 !text-[#134E48] break-words">
+                    {tourTitle || departure?.tourCode || `Lịch khởi hành #${departureId}`}
+                  </Typography.Title>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {departure?.tourCode && <Tag className="mr-0">{departure.tourCode}</Tag>}
+                    {phaseMeta && <AdminStatus tone={phaseMeta.tone}>{phaseMeta.label}</AdminStatus>}
+                    {assignMeta && <AdminStatus tone={assignMeta.tone}>{assignMeta.label}</AdminStatus>}
                   </div>
-                ),
-              },
-              {
-                key: 'diem-danh',
-                label: `Điểm danh (${allPassengers.length})`,
-                children: (
-                  <div className="space-y-3">
-                    {manifest.passengerDetailsRestricted && (
-                      <Alert
-                        showIcon
-                        type="info"
-                        message="Thông tin chi tiết hành khách và số điện thoại đã được ẩn sau 7 ngày kể từ khi chuyến hoàn thành."
-                      />
-                    )}
+                </div>
 
-                    <Space wrap className="w-full justify-between">
-                      <Space wrap>
-                        {([
-                          ['all', `Tất cả (${allPassengers.length})`],
-                          ['boarded', `Đã lên xe (${allPassengers.filter(hasBoarded).length})`],
-                          ['RETURNED', `Đã về (${allPassengers.filter(p => p.status === 'RETURNED').length})`],
-                          ['NO_SHOW', `Vắng mặt (${allPassengers.filter(p => p.status === 'NO_SHOW').length})`],
-                        ] as const).map(([key, label]) => (
-                          <Button
-                            key={key}
-                            size="small"
-                            type={statusFilter === key ? 'primary' : 'default'}
-                            onClick={() => setStatusFilter(key)}
-                          >
-                            {label}
-                          </Button>
-                        ))}
-                      </Space>
-                      {canMark && (
-                        <Button
-                          size="small"
-                          icon={<QrcodeOutlined />}
-                          onClick={() => navigate(`/van-hanh-chuyen/quet-qr/${departureId}`)}
-                        >
-                          Quét QR
-                        </Button>
-                      )}
-                    </Space>
-
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <Input
-                        allowClear
-                        placeholder="Tìm tên hành khách hoặc #mã đơn"
-                        value={passengerQuery}
-                        onChange={event => setPassengerQuery(event.target.value)}
-                      />
-                      {pickupOptions.length > 0 && (
-                        <Select
-                          allowClear
-                          placeholder="Lọc theo điểm đón"
-                          value={pickupFilter}
-                          onChange={setPickupFilter}
-                          options={pickupOptions.map(val => ({ value: val, label: val }))}
-                        />
-                      )}
+                {departure && (
+                  <div className="rounded-lg border border-[#E6EFED] bg-[#F8FAFA] p-3 text-xs text-[#475569]">
+                    <div>
+                      <span className="text-[#64748B]">Khởi hành:</span>{' '}
+                      <strong>{formatAdminDatetime(departure.departureDate)}</strong>
                     </div>
+                    <div className="mt-1">
+                      <span className="text-[#64748B]">Trở về:</span>{' '}
+                      <strong>{formatAdminDatetime(departure.returnDate)}</strong>
+                    </div>
+                    <div className="mt-1">
+                      <span className="text-[#64748B]">Xuất phát thực tế:</span>{' '}
+                      <strong>{manifest.actualDepartureAt ? formatAdminDatetime(manifest.actualDepartureAt) : 'Chưa xác nhận'}</strong>
+                    </div>
+                  </div>
+                )}
 
-                    {visiblePassengers.length === 0 ? (
-                      <Empty
-                        image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        description="Không có hành khách phù hợp."
-                      />
-                    ) : (
-                      <ul className="m-0 grid list-none gap-2 p-0">
-                        {visiblePassengers.map(passenger => {
-                          const meta = ATTENDANCE_LABELS[passenger.status];
-                          const phone = phones[passenger.accountId];
-                          const nextQuick: Attendance | null = passenger.status === 'EXPECTED'
-                            ? 'BOARDED'
-                            : passenger.status === 'BOARDED' && phase !== 'BOARDING' && phase !== 'OVERDUE_UNCONFIRMED'
-                              ? 'RETURNED'
-                              : null;
+                <div className="rounded-lg border border-[#E6EFED] bg-white p-3">
+                  <div className="flex items-center justify-between text-xs text-[#475569]">
+                    <span>Tiến độ lên xe</span>
+                    <strong>{boardedCount}/{allPassengers.length}</strong>
+                  </div>
+                  <Progress percent={boardingPct} size="small" showInfo={false} strokeColor="#1F7A6E" className="!mb-2 !mt-1" />
+                  <div className="grid grid-cols-3 gap-1 text-center text-[11px]">
+                    <div className="rounded bg-[#F3F8F7] py-1">
+                      <div className="font-bold text-[#134E48]">{boardedCount}</div>
+                      <div className="text-[#64748B]">Lên xe</div>
+                    </div>
+                    <div className="rounded bg-[#F3F8F7] py-1">
+                      <div className="font-bold text-[#166534]">{returnedCount}</div>
+                      <div className="text-[#64748B]">Đã về</div>
+                    </div>
+                    <div className="rounded bg-[#F3F8F7] py-1">
+                      <div className="font-bold text-[#991B1B]">{noShowCount}</div>
+                      <div className="text-[#64748B]">Vắng</div>
+                    </div>
+                  </div>
+                </div>
 
-                          const choices: Attendance[] = [passenger.status];
-                          if (passenger.status === 'EXPECTED') choices.push('BOARDED');
-                          if (phase !== 'BOARDING' && passenger.status === 'EXPECTED') choices.push('NO_SHOW');
-                          if (phase !== 'BOARDING' && phase !== 'OVERDUE_UNCONFIRMED' && passenger.status === 'BOARDED') {
-                            choices.push('RETURNED', 'SEPARATED', 'UNVERIFIED_RETURN');
-                          }
-                          const options = [...new Set(choices)].map(value => ({
-                            value,
-                            label: ATTENDANCE_LABELS[value].label,
-                          }));
+                <div className="flex flex-col gap-2">
+                  {(phase === 'BOARDING' || phase === 'OVERDUE_UNCONFIRMED') && !manifest.actualDepartureAt && (
+                    <Button type="primary" block onClick={() => setConfirmOpen(true)}>
+                      Xác nhận xe đã xuất phát
+                    </Button>
+                  )}
+                  {canMark && (
+                    <Button
+                      block
+                      icon={<QrcodeOutlined />}
+                      onClick={() => navigate(`/van-hanh-chuyen/quet-qr/${departureId}`)}
+                    >
+                      Quét QR điểm danh
+                    </Button>
+                  )}
+                  {phase !== 'COMPLETED' && phase !== 'CANCELLED' && (
+                    <Button block icon={<PlusOutlined />} onClick={() => setIncidentModalOpen(true)}>
+                      Báo sự cố nhanh
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </Card>
+          </aside>
 
-                          return (
-                            <li
-                              key={passenger.customerId}
-                              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DDE9E6] bg-white px-4 py-3"
+          <div className="min-w-0 space-y-4">
+            {manifest.guideAssignmentStatus === 'ASSIGNED' && (
+              <Alert
+                showIcon
+                type="warning"
+                message="Bạn được phân công phụ trách chuyến này"
+                description="Vui lòng xác nhận nhận chuyến hoặc thông báo từ chối để điều hành viên sắp xếp kịp thời."
+                action={
+                  <Space wrap>
+                    <Button
+                      type="primary"
+                      size="small"
+                      loading={busy}
+                      onClick={() => void runManifestAction(() => departureManifest.acknowledgeGuide(departureId), 'Đã xác nhận nhận chuyến.')}
+                    >
+                      Xác nhận nhận chuyến
+                    </Button>
+                    <Button danger size="small" disabled={busy} onClick={() => setDeclineOpen(true)}>
+                      Từ chối
+                    </Button>
+                  </Space>
+                }
+              />
+            )}
+
+            {phase === 'OVERDUE_UNCONFIRMED' && (
+              <Alert
+                showIcon
+                type="warning"
+                message="Quá giờ chưa xác nhận xuất phát"
+                description="Vui lòng xác nhận thời điểm xe đã xuất phát. Khi điểm danh muộn, hệ thống yêu cầu nhập ghi chú."
+                action={
+                  <Button type="primary" size="small" onClick={() => setConfirmOpen(true)}>
+                    Xác nhận xuất phát
+                  </Button>
+                }
+              />
+            )}
+
+            <Card>
+              <Tabs
+                activeKey={activeTab}
+                onChange={key => setParams({ tab: key })}
+                items={[
+                  {
+                    key: 'tong-quan',
+                    label: 'Tổng quan',
+                    children: (
+                      <div className="space-y-4">
+                        <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
+                          <Descriptions.Item label="Mã lịch">#{departureId}</Descriptions.Item>
+                          <Descriptions.Item label="Trạng thái chuyến">
+                            {phaseMeta ? <AdminStatus tone={phaseMeta.tone}>{phaseMeta.label}</AdminStatus> : '—'}
+                          </Descriptions.Item>
+                          <Descriptions.Item label="Khởi hành dự kiến">
+                            {departure?.departureDate ? formatAdminDatetime(departure.departureDate) : '—'}
+                          </Descriptions.Item>
+                          <Descriptions.Item label="Trở về dự kiến">
+                            {departure?.returnDate ? formatAdminDatetime(departure.returnDate) : '—'}
+                          </Descriptions.Item>
+                          <Descriptions.Item label="Xuất phát thực tế">
+                            {manifest.actualDepartureAt ? formatAdminDatetime(manifest.actualDepartureAt) : 'Chưa xác nhận'}
+                          </Descriptions.Item>
+                          <Descriptions.Item label="Hành khách đã lên xe">
+                            {boardedCount} / {allPassengers.length}
+                          </Descriptions.Item>
+                        </Descriptions>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'diem-danh',
+                    label: `Điểm danh (${allPassengers.length})`,
+                    children: (
+                      <div className="space-y-3">
+                        {manifest.passengerDetailsRestricted && (
+                          <Alert
+                            showIcon
+                            type="info"
+                            message="Thông tin chi tiết hành khách và số điện thoại đã được ẩn sau 7 ngày kể từ khi chuyến hoàn thành."
+                          />
+                        )}
+
+                        <Space wrap className="w-full justify-between">
+                          <Space wrap>
+                            {([
+                              ['all', `Tất cả (${allPassengers.length})`],
+                              ['boarded', `Đã lên xe (${boardedCount})`],
+                              ['RETURNED', `Đã về (${returnedCount})`],
+                              ['NO_SHOW', `Vắng mặt (${noShowCount})`],
+                            ] as const).map(([key, label]) => (
+                              <Button
+                                key={key}
+                                size="small"
+                                type={statusFilter === key ? 'primary' : 'default'}
+                                onClick={() => setStatusFilter(key)}
+                              >
+                                {label}
+                              </Button>
+                            ))}
+                          </Space>
+                          {canMark && (
+                            <Button
+                              size="small"
+                              icon={<QrcodeOutlined />}
+                              onClick={() => navigate(`/van-hanh-chuyen/quet-qr/${departureId}`)}
                             >
-                              <div className="min-w-0 space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <strong>{passenger.name}</strong>
-                                  <Tag>#{passenger.bookingId}</Tag>
-                                  <AdminStatus tone={meta.tone}>{meta.label}</AdminStatus>
-                                </div>
-                                {passenger.meetingPointName && (
-                                  <div className="text-xs text-[#64748B]">
-                                    <EnvironmentOutlined className="mr-1" />
-                                    {passenger.meetingPointName}
-                                    {passenger.pickupTime && ` · ${passenger.pickupTime.slice(0, 5)}`}
-                                  </div>
-                                )}
-                                {phone && (
-                                  <div className="text-xs text-[#475569]">
-                                    <PhoneOutlined className="mr-1" />
-                                    <a href={`tel:${phone.replace(/[^+0-9]/g, '')}`} className="text-[#134E48]">
-                                      {phone}
-                                    </a>
-                                  </div>
-                                )}
-                                {passenger.note && <div className="text-xs text-[#64748B]">Ghi chú: {passenger.note}</div>}
-                              </div>
+                              Quét QR
+                            </Button>
+                          )}
+                        </Space>
 
-                              {canMark && (
-                                <Space wrap>
-                                  {nextQuick && (
-                                    <Button
-                                      size="small"
-                                      type="primary"
-                                      disabled={busy}
-                                      onClick={() => handleMark(passenger, nextQuick)}
-                                    >
-                                      {nextQuick === 'BOARDED' ? 'Đã lên xe' : 'Đã về'}
-                                    </Button>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <Input
+                            allowClear
+                            placeholder="Tìm tên hành khách hoặc #mã đơn"
+                            value={passengerQuery}
+                            onChange={event => setPassengerQuery(event.target.value)}
+                          />
+                          {pickupOptions.length > 0 && (
+                            <Select
+                              allowClear
+                              placeholder="Lọc theo điểm đón"
+                              value={pickupFilter}
+                              onChange={setPickupFilter}
+                              options={pickupOptions.map(val => ({ value: val, label: val }))}
+                            />
+                          )}
+                        </div>
+
+                        {visiblePassengers.length === 0 ? (
+                          <Empty
+                            image={Empty.PRESENTED_IMAGE_SIMPLE}
+                            description="Không có hành khách phù hợp."
+                          />
+                        ) : (
+                          <ul className="m-0 grid list-none gap-2.5 p-0">
+                            {visiblePassengers.map(passenger => {
+                              const meta = ATTENDANCE_LABELS[passenger.status];
+                              const phone = phones[passenger.accountId];
+                              const nextQuick: Attendance | null = passenger.status === 'EXPECTED'
+                                ? 'BOARDED'
+                                : passenger.status === 'BOARDED' && phase !== 'BOARDING' && phase !== 'OVERDUE_UNCONFIRMED'
+                                  ? 'RETURNED'
+                                  : null;
+
+                              const choices: Attendance[] = [passenger.status];
+                              if (passenger.status === 'EXPECTED') choices.push('BOARDED');
+                              if (phase !== 'BOARDING' && passenger.status === 'EXPECTED') choices.push('NO_SHOW');
+                              if (phase !== 'BOARDING' && phase !== 'OVERDUE_UNCONFIRMED' && passenger.status === 'BOARDED') {
+                                choices.push('RETURNED', 'SEPARATED', 'UNVERIFIED_RETURN');
+                              }
+                              const options = [...new Set(choices)].map(value => ({
+                                value,
+                                label: ATTENDANCE_LABELS[value].label,
+                              }));
+
+                              return (
+                                <li
+                                  key={passenger.customerId}
+                                  className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DDE9E6] bg-white px-4 py-3"
+                                >
+                                  <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <strong className="break-words">{passenger.name}</strong>
+                                      <Tag>#{passenger.bookingId}</Tag>
+                                      <AdminStatus tone={meta.tone}>{meta.label}</AdminStatus>
+                                    </div>
+                                    {passenger.meetingPointName && (
+                                      <div className="text-xs text-[#64748B] break-words">
+                                        <EnvironmentOutlined className="mr-1" />
+                                        {passenger.meetingPointName}
+                                        {passenger.pickupTime && ` · ${passenger.pickupTime.slice(0, 5)}`}
+                                      </div>
+                                    )}
+                                    {phone && (
+                                      <div className="text-xs text-[#475569]">
+                                        <PhoneOutlined className="mr-1" />
+                                        <a href={`tel:${phone.replace(/[^+0-9]/g, '')}`} className="text-[#134E48]">
+                                          {phone}
+                                        </a>
+                                      </div>
+                                    )}
+                                    {passenger.note && <div className="text-xs text-[#64748B] break-words">Ghi chú: {passenger.note}</div>}
+                                  </div>
+
+                                  {canMark && (
+                                    <Space wrap>
+                                      {nextQuick && (
+                                        <Button
+                                          size="small"
+                                          type="primary"
+                                          disabled={busy}
+                                          onClick={() => handleMark(passenger, nextQuick)}
+                                        >
+                                          {nextQuick === 'BOARDED' ? 'Đã lên xe' : 'Đã về'}
+                                        </Button>
+                                      )}
+                                      {options.length > 1 && (
+                                        <Select
+                                          size="small"
+                                          value={passenger.status}
+                                          options={options}
+                                          disabled={busy}
+                                          style={{ minWidth: 148 }}
+                                          onChange={val => handleMark(passenger, val)}
+                                        />
+                                      )}
+                                    </Space>
                                   )}
-                                  {options.length > 1 && (
-                                    <Select
-                                      size="small"
-                                      value={passenger.status}
-                                      options={options}
-                                      disabled={busy}
-                                      style={{ minWidth: 150 }}
-                                      onChange={val => handleMark(passenger, val)}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'lich-trinh',
+                    label: 'Lịch trình',
+                    children: (
+                      <TripProgress
+                        id={departureId}
+                        editable={!reportLocked && (phase === 'IN_PROGRESS' || phase === 'AWAITING_CLOSEOUT')}
+                      />
+                    ),
+                  },
+                  {
+                    key: 'su-co',
+                    label: `Sự cố (${incidents.length})`,
+                    children: (
+                      <div className="space-y-4">
+                        <div className="flex justify-end">
+                          <Button
+                            type="primary"
+                            icon={<PlusOutlined />}
+                            disabled={phase === 'COMPLETED' || phase === 'CANCELLED'}
+                            onClick={() => setIncidentModalOpen(true)}
+                          >
+                            Báo sự cố
+                          </Button>
+                        </div>
+                        <List
+                          dataSource={incidents}
+                          rowKey="id"
+                          locale={{
+                            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có sự cố nào được ghi nhận." />,
+                          }}
+                          renderItem={item => {
+                            const sevMeta = INCIDENT_SEVERITY_LABELS[item.severity];
+                            const stMeta = INCIDENT_STATUS_LABELS[item.status];
+                            return (
+                              <List.Item>
+                                <div className="w-full space-y-1">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <Space wrap>
+                                      <strong>{item.title}</strong>
+                                      {sevMeta && <AdminStatus tone={sevMeta.tone}>{sevMeta.label}</AdminStatus>}
+                                      {stMeta && <AdminStatus tone={stMeta.tone}>{stMeta.label}</AdminStatus>}
+                                    </Space>
+                                    {item.createdAt && (
+                                      <Typography.Text type="secondary" className="text-xs">
+                                        {formatAdminDatetime(item.createdAt)}
+                                      </Typography.Text>
+                                    )}
+                                  </div>
+                                  {item.description && <p className="mb-1 text-sm text-[#475569]">{item.description}</p>}
+                                  {item.resolutionNote && (
+                                    <Alert
+                                      type="success"
+                                      showIcon
+                                      message={`Hướng xử lý: ${item.resolutionNote}`}
                                     />
                                   )}
-                                </Space>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </div>
-                ),
-              },
-              {
-                key: 'lich-trinh',
-                label: 'Lịch trình',
-                children: (
-                  <TripProgress
-                    id={departureId}
-                    editable={!reportLocked && (phase === 'IN_PROGRESS' || phase === 'AWAITING_CLOSEOUT')}
-                  />
-                ),
-              },
-              {
-                key: 'su-co',
-                label: `Sự cố (${incidents.length})`,
-                children: (
-                  <div className="space-y-4">
-                    <div className="flex justify-end">
-                      <Button
-                        type="primary"
-                        icon={<PlusOutlined />}
-                        disabled={phase === 'COMPLETED' || phase === 'CANCELLED'}
-                        onClick={() => setIncidentModalOpen(true)}
-                      >
-                        Báo sự cố
-                      </Button>
-                    </div>
-                    <List
-                      dataSource={incidents}
-                      rowKey="id"
-                      locale={{
-                        emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có sự cố nào được ghi nhận." />,
-                      }}
-                      renderItem={item => {
-                        const sevMeta = INCIDENT_SEVERITY_LABELS[item.severity];
-                        const stMeta = INCIDENT_STATUS_LABELS[item.status];
-                        return (
-                          <List.Item>
-                            <div className="w-full space-y-1">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <Space wrap>
-                                  <strong>{item.title}</strong>
-                                  {sevMeta && <AdminStatus tone={sevMeta.tone}>{sevMeta.label}</AdminStatus>}
-                                  {stMeta && <AdminStatus tone={stMeta.tone}>{stMeta.label}</AdminStatus>}
-                                </Space>
-                                {item.createdAt && (
-                                  <Typography.Text type="secondary" className="text-xs">
-                                    {formatAdminDatetime(item.createdAt)}
-                                  </Typography.Text>
-                                )}
-                              </div>
-                              {item.description && <p className="mb-1 text-sm text-[#475569]">{item.description}</p>}
-                              {item.resolutionNote && (
-                                <Alert
-                                  type="success"
-                                  showIcon
-                                  message={`Hướng xử lý: ${item.resolutionNote}`}
-                                />
-                              )}
-                            </div>
-                          </List.Item>
-                        );
-                      }}
-                    />
-                  </div>
-                ),
-              },
-              {
-                key: 'bao-cao',
-                label: 'Báo cáo',
-                children: (
-                  <TripReportPanel
-                    id={departureId}
-                    report={report}
-                    manifest={manifest}
-                    isAdmin={false}
-                    onReport={setReport}
-                  />
-                ),
-              },
-            ]}
-          />
-        </Card>
+                                </div>
+                              </List.Item>
+                            );
+                          }}
+                        />
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'bao-cao',
+                    label: 'Báo cáo',
+                    children: (
+                      <TripReportPanel
+                        id={departureId}
+                        report={report}
+                        manifest={manifest}
+                        isAdmin={false}
+                        onReport={setReport}
+                      />
+                    ),
+                  },
+                ]}
+              />
+            </Card>
+          </div>
+        </div>
       )}
 
       <Modal
