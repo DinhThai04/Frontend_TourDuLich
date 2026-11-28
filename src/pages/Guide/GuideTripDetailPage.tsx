@@ -28,7 +28,7 @@ import {
   QrcodeOutlined,
   ReloadOutlined,
 } from '@ant-design/icons';
-import type { Dayjs } from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { AdminStatus } from '@/components/Admin/Shared/AdminStatus';
 import { formatAdminDatetime } from '@/components/Admin/Shared/adminDate';
 import { TripProgress, TripReportPanel } from '@/components/Admin/ManagerTour/ModelTourDeparture/TripWorkflow';
@@ -170,10 +170,15 @@ export default function GuideTripDetailPage() {
   const canMark = !reportLocked && (phase === 'BOARDING' || phase === 'IN_PROGRESS' || phase === 'AWAITING_CLOSEOUT' || phase === 'OVERDUE_UNCONFIRMED');
   const isOverdue = phase === 'OVERDUE_UNCONFIRMED';
 
-  const confirmLate = departure
-    ? Date.now() >= new Date(`${departure.departureDate.slice(0, 19)}+07:00`).getTime() + 15 * 60_000
-      || Date.now() >= new Date(`${departure.returnDate.slice(0, 19)}+07:00`).getTime()
-    : false;
+  const scheduledStartMs = departure?.departureDate ? dayjs(departure.departureDate).valueOf() : null;
+  const effectiveDepartureMs = actualTime ? actualTime.valueOf() : Date.now();
+  const confirmLate = isOverdue || (scheduledStartMs !== null && Number.isFinite(scheduledStartMs) && effectiveDepartureMs >= scheduledStartMs + 15 * 60_000);
+
+  const openConfirmModal = () => {
+    setActualTime(dayjs());
+    setConfirmReason('');
+    setConfirmOpen(true);
+  };
 
   const allPassengers = manifest?.passengers ?? [];
   const boardedCount = allPassengers.filter(hasBoarded).length;
@@ -308,7 +313,7 @@ export default function GuideTripDetailPage() {
 
                 <div className="flex flex-col gap-2">
                   {(phase === 'BOARDING' || phase === 'OVERDUE_UNCONFIRMED') && !manifest.actualDepartureAt && (
-                    <Button type="primary" block onClick={() => setConfirmOpen(true)}>
+                    <Button type="primary" block onClick={openConfirmModal}>
                       Xác nhận xe đã xuất phát
                     </Button>
                   )}
@@ -363,7 +368,7 @@ export default function GuideTripDetailPage() {
                 message="Quá giờ chưa xác nhận xuất phát"
                 description="Vui lòng xác nhận thời điểm xe đã xuất phát. Khi điểm danh muộn, hệ thống yêu cầu nhập ghi chú."
                 action={
-                  <Button type="primary" size="small" onClick={() => setConfirmOpen(true)}>
+                  <Button type="primary" size="small" onClick={openConfirmModal}>
                     Xác nhận xuất phát
                   </Button>
                 }
@@ -380,7 +385,12 @@ export default function GuideTripDetailPage() {
                     label: 'Tổng quan',
                     children: (
                       <div className="space-y-4">
-                        <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
+                        <Descriptions
+                          bordered
+                          size="small"
+                          column={{ xs: 1, sm: 1, md: 2, lg: 2, xl: 2, xxl: 2 }}
+                          labelStyle={{ width: 160, whiteSpace: 'nowrap', fontWeight: 500 }}
+                        >
                           <Descriptions.Item label="Mã lịch">#{departureId}</Descriptions.Item>
                           <Descriptions.Item label="Trạng thái chuyến">
                             {phaseMeta ? <AdminStatus tone={phaseMeta.tone}>{phaseMeta.label}</AdminStatus> : '—'}
@@ -398,6 +408,30 @@ export default function GuideTripDetailPage() {
                             {boardedCount} / {allPassengers.length}
                           </Descriptions.Item>
                         </Descriptions>
+
+                        {pickupOptions.length > 0 && (
+                          <div className="rounded-lg border border-[#E6EFED] bg-[#F8FAFA] p-3.5">
+                            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#475569]">
+                              Điểm đón khách ({pickupOptions.length})
+                            </div>
+                            <ul className="m-0 list-none space-y-1.5 p-0 text-sm">
+                              {pickupOptions.map(point => {
+                                const group = allPassengers.filter(p => p.meetingPointName === point);
+                                const boardedInGroup = group.filter(hasBoarded).length;
+                                const time = group.find(p => p.pickupTime)?.pickupTime?.slice(0, 5);
+                                return (
+                                  <li key={point} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-white px-3 py-2 border border-[#E6EFED]">
+                                    <span className="font-medium text-[#134E48]">
+                                      <EnvironmentOutlined className="mr-1.5" />
+                                      {point}{time ? ` · ${time}` : ''}
+                                    </span>
+                                    <Tag className="mr-0">{boardedInGroup}/{group.length} đã lên xe</Tag>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </div>
+                        )}
                       </div>
                     ),
                   },
@@ -644,7 +678,7 @@ export default function GuideTripDetailPage() {
             key="save"
             type="primary"
             loading={busy}
-            disabled={(confirmLate || actualTime !== null) && (!actualTime || !confirmReason.trim())}
+            disabled={!actualTime || (confirmLate && !confirmReason.trim())}
             onClick={() => {
               void runManifestAction(
                 () => departureManifest.confirm(departureId, actualTime?.format('YYYY-MM-DDTHH:mm:ss'), confirmReason.trim() || undefined),
@@ -664,7 +698,9 @@ export default function GuideTripDetailPage() {
       >
         <Space direction="vertical" className="w-full">
           <Typography.Text>
-            Xác nhận khi xe đã thực sự xuất phát.{confirmLate ? ' Nhập giờ thực tế và lý do cập nhật muộn.' : ''}
+            {confirmLate
+              ? 'Chuyến đang xác nhận muộn hơn 15 phút so với giờ dự kiến. Vui lòng chọn giờ thực tế và nhập lý do.'
+              : 'Xác nhận thời điểm xe đã thực sự xuất phát (đúng giờ không cần lý do muộn).'}
           </Typography.Text>
           <DatePicker
             showTime
@@ -674,15 +710,13 @@ export default function GuideTripDetailPage() {
             onChange={setActualTime}
             className="w-full"
           />
-          {(confirmLate || actualTime) && (
-            <Input.TextArea
-              rows={3}
-              maxLength={500}
-              placeholder="Lý do xác nhận muộn"
-              value={confirmReason}
-              onChange={event => setConfirmReason(event.target.value)}
-            />
-          )}
+          <Input.TextArea
+            rows={3}
+            maxLength={500}
+            placeholder={confirmLate ? 'Lý do xác nhận muộn (bắt buộc)' : 'Ghi chú xuất phát (không bắt buộc)'}
+            value={confirmReason}
+            onChange={event => setConfirmReason(event.target.value)}
+          />
         </Space>
       </Modal>
 

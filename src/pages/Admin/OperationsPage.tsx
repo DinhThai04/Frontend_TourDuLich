@@ -1,7 +1,7 @@
 import AdminInbox from './AdminInbox';
 import { CheckCircleOutlined, ReloadOutlined } from '@ant-design/icons';
 import { formatAdminDatetime as formatDatetime } from '@/components/Admin/Shared/adminDate';
-import { ArrowRight, CreditCard, CalendarClock } from 'lucide-react';
+import { ArrowRight, CreditCard, CalendarClock, Route } from 'lucide-react';
 import AdminPageHeader from '@/components/Admin/Shared/AdminPageHeader';
 import OperationsInsightsPanel, { RecentAudit, Report } from './OperationsInsightsPanel';
 import type { ReactNode } from 'react';
@@ -11,9 +11,12 @@ import { ALL_PERMISSIONS as P } from '@/config/permissions';
 import { useHasPermission } from '@/config/useHasPermission';
 import { useApiQuery } from '@/hooks';
 import { bookingChanges } from '@/services/bookingChangeServices';
+import { departureManifest } from '@/services/departureManifest';
 import { reconciliationServices } from '@/services/reconciliationServices';
 import { getUpcomingDepartures } from '@/services/tourServices';
 import { formatCurrencyVND, formatDate } from '@/utils';
+import { AdminStatus } from '@/components/Admin/Shared/AdminStatus';
+import { ASSIGNMENT_LABELS, DEPARTURE_ALERT_LABELS, PHASE_LABELS } from '@/constants/hdvLabels';
 
 type OperationsPageData<T> = { items: T[]; hasNext: boolean };
 
@@ -102,6 +105,125 @@ function PriorityQueue({ payments, changes }: { payments: boolean; changes: bool
   </Card>;
 }
 
+function DispatcherOverviewPanel() {
+  const { data, loading, error, refresh } = useApiQuery(async () => {
+    const now = new Date();
+    const from = new Date(now.getTime() - 2 * 86400_000).toISOString().slice(0, 19);
+    const to = new Date(now.getTime() + 14 * 86400_000).toISOString().slice(0, 19);
+    const [alertsRes, scheduleRes] = await Promise.allSettled([
+      departureManifest.alerts(0, 6),
+      departureManifest.guideSchedule(from, to),
+    ]);
+    const alertPage = alertsRes.status === 'fulfilled' && alertsRes.value.code === 1000 ? alertsRes.value.result : undefined;
+    const alerts = alertPage?.items ?? [];
+    const alertTotal = alertPage?.total ?? alerts.length;
+    const schedule = scheduleRes.status === 'fulfilled' && scheduleRes.value.code === 1000 ? (scheduleRes.value.result ?? []) : [];
+    return { alerts, alertTotal, schedule };
+  });
+
+  const alerts = data?.alerts ?? [];
+  const alertTotal = data?.alertTotal ?? 0;
+  const schedule = data?.schedule ?? [];
+  const unassignedCount = schedule.filter(r => !(r.guideId ?? r.guideAccountId) || r.assignmentStatus === 'DECLINED').length;
+  const activeCount = schedule.filter(r => r.phase === 'BOARDING' || r.phase === 'IN_PROGRESS' || r.phase === 'AWAITING_CLOSEOUT').length;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Card size="small">
+          <div className="text-xs text-[#64748B]">Cảnh báo vận hành cần xử lý</div>
+          <div className="mt-1 flex items-baseline justify-between">
+            <strong className="text-2xl text-[#134E48]">{loading ? '—' : alertTotal}</strong>
+            <Link to="/admin/inbox?category=DEPARTURE" className="text-xs font-medium text-[#1F7A6E]">Mở hộp công việc</Link>
+          </div>
+        </Card>
+        <Card size="small">
+          <div className="text-xs text-[#64748B]">Chuyến chưa có HDV / bị từ chối (14 ngày tới)</div>
+          <div className="mt-1 flex items-baseline justify-between">
+            <strong className="text-2xl text-[#9A3412]">{loading ? '—' : unassignedCount}</strong>
+            <Link to="/admin/guides?tab=dieu-phoi" className="text-xs font-medium text-[#1F7A6E]">Điều phối ngay</Link>
+          </div>
+        </Card>
+        <Card size="small">
+          <div className="text-xs text-[#64748B]">Chuyến đang đón khách / diễn ra / chờ chốt</div>
+          <div className="mt-1 flex items-baseline justify-between">
+            <strong className="text-2xl text-[#166534]">{loading ? '—' : activeCount}</strong>
+            <Link to="/admin/guides?tab=dieu-phoi" className="text-xs font-medium text-[#1F7A6E]">Xem lịch</Link>
+          </div>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card
+          title="Cảnh báo vận hành chuyến"
+          extra={
+            <Space>
+              <Link to="/admin/inbox?category=DEPARTURE">Xem tất cả</Link>
+              <Tooltip title="Làm mới">
+                <Button size="small" icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
+              </Tooltip>
+            </Space>
+          }
+        >
+          {loading ? <Skeleton active title={false} paragraph={{ rows: 3 }} /> : error ? (
+            <Alert type="warning" showIcon message="Chưa tải được cảnh báo" description={error} />
+          ) : alerts.length ? (
+            <ul className="m-0 list-none divide-y divide-slate-100 p-0">
+              {alerts.map((item, idx) => {
+                const meta = DEPARTURE_ALERT_LABELS[item.issue] ?? { label: item.issue, tone: 'warning' as const };
+                return (
+                  <li key={`${item.departureId}-${item.issue}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0">
+                    <div className="min-w-0 flex-1">
+                      <Link to="/admin/guides?tab=dieu-phoi" className="font-medium text-[#134E48]">
+                        {item.title || item.code || `Lịch #${item.departureId}`}
+                      </Link>
+                      {item.departure && <div className="text-xs text-[#64748B]">{formatDatetime(item.departure)}</div>}
+                    </div>
+                    <AdminStatus tone={meta.tone}>{meta.label}</AdminStatus>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có cảnh báo chuyến nào." />
+          )}
+        </Card>
+
+        <Card
+          title="Lịch điều phối HDV gần nhất"
+          extra={<Link to="/admin/guides?tab=dieu-phoi"><Space size={4}><Route size={14} />Trang điều phối</Space></Link>}
+        >
+          {loading ? <Skeleton active title={false} paragraph={{ rows: 3 }} /> : schedule.length ? (
+            <ul className="m-0 list-none divide-y divide-slate-100 p-0">
+              {schedule.slice(0, 6).map(row => {
+                const phaseMeta = row.phase ? PHASE_LABELS[row.phase] : undefined;
+                const assignMeta = row.assignmentStatus ? ASSIGNMENT_LABELS[row.assignmentStatus] : undefined;
+                const hasGuide = !!(row.guideId ?? row.guideAccountId);
+                return (
+                  <li key={row.departureId} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium text-[#134E48]">{row.tourName || row.tourCode || `Lịch #${row.departureId}`}</div>
+                      <div className="text-xs text-[#64748B]">
+                        {row.startAt ? formatDatetime(row.startAt) : '—'} · {hasGuide ? (row.guideName || row.guideCode || `HDV #${row.guideId ?? row.guideAccountId}`) : 'Chưa phân công'}
+                      </div>
+                    </div>
+                    <Space size={4} wrap>
+                      {phaseMeta && <AdminStatus tone={phaseMeta.tone}>{phaseMeta.label}</AdminStatus>}
+                      {assignMeta && <AdminStatus tone={assignMeta.tone}>{assignMeta.label}</AdminStatus>}
+                    </Space>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có lịch điều phối trong 14 ngày tới." />
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}
+
 export default function OperationsPage() {
   const { pathname } = useLocation();
   const view = pathname === '/admin/audit' ? 'audit' : pathname === '/admin/inbox' ? 'inbox' : 'dashboard';
@@ -119,6 +241,7 @@ export default function OperationsPage() {
       description={view === 'dashboard' ? 'Theo dõi thu, hoàn tiền và lịch khởi hành.' : view === 'inbox' ? 'Theo dõi cảnh báo chuyến đi, đối soát, yêu cầu dời lịch và đơn cần rà soát.' : 'Truy vết thao tác thay đổi dữ liệu của quản trị viên và nhân viên.'} />
     {view === 'dashboard' ? <>
       {(canReconcile || (canSeeChanges && canSeeDepartures)) && <PriorityQueue payments={canReconcile} changes={canSeeChanges && canSeeDepartures} />}
+      {canOperateDepartures && <DispatcherOverviewPanel />}
       {canSeeBookings && canSeeInvoices && <Report />}
       {(departures || admin) && <div className="admin-dashboard-lower">
       {departures && <WorkSection title="Khởi hành 7 ngày tới" emptyText="Chưa có lịch khởi hành" allHref="/admin/departures?upcoming=7"

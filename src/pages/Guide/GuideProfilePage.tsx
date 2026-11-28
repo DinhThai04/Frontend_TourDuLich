@@ -140,7 +140,13 @@ export default function GuideProfilePage() {
           {profile && (
             <>
               <Card title="Thông tin thẻ hành nghề (chỉ đọc)">
-                <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
+                <Descriptions
+                  bordered
+                  size="small"
+                  column={1}
+                  labelStyle={{ width: 170, whiteSpace: 'nowrap', fontWeight: 500 }}
+                  contentStyle={{ wordBreak: 'normal' }}
+                >
                   <Descriptions.Item label="Mã HDV">{profile.guideCode || `#${profile.id}`}</Descriptions.Item>
                   <Descriptions.Item label="Họ và tên">{profile.fullName || profile.name || '—'}</Descriptions.Item>
                   <Descriptions.Item label="Số thẻ HDV">{profile.licenseNo || '—'}</Descriptions.Item>
@@ -153,7 +159,7 @@ export default function GuideProfilePage() {
                   <Descriptions.Item label="Trạng thái sẵn sàng">
                     {statusMeta ? <AdminStatus tone={statusMeta.tone}>{statusMeta.label}</AdminStatus> : '—'}
                   </Descriptions.Item>
-                  <Descriptions.Item label="Chuyên tuyến" span={2}>
+                  <Descriptions.Item label="Chuyên tuyến">
                     {profile.specialties || '—'}
                   </Descriptions.Item>
                 </Descriptions>
