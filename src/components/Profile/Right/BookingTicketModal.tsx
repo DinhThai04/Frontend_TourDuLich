@@ -1,11 +1,16 @@
+import { useEffect, useState } from 'react';
 import BookingPickupOptions from './BookingPickupOptions';
-import { Button, Modal, QRCode, Spin, Tooltip } from 'antd';
-import { CloseOutlined, InfoCircleOutlined, StarFilled } from '@ant-design/icons';
+import { Avatar, Button, Modal, QRCode, Spin, Tooltip } from 'antd';
+import { CloseOutlined, InfoCircleOutlined, PhoneOutlined, StarFilled } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { Link, useNavigate } from 'react-router-dom';
 import StatusBadge from '../StatusBadge';
 import { resolveOrderBadgeStatus } from '../orderBadgeStatus';
 import type { HistoryBooking } from './historyBooking';
+import { AdminStatus } from '@/components/Admin/Shared/AdminStatus';
+import { formatAdminDatetime } from '@/components/Admin/Shared/adminDate';
+import { ATTENDANCE_LABELS } from '@/constants/hdvLabels';
+import bookingServices from '@/services/bookingServices';
 import { useAppSelector } from '@/store/hooks';
 import { formatCurrencyVND, formatDate } from '@/utils';
 import { paymentMethodLabel } from '@/utils/adminInvoices';
@@ -46,6 +51,27 @@ export default function BookingTicketModal({
   const isPaidOrDone = ticketBadge === 'PAID' || ticketBadge === 'COMPLETED';
   const customers = selectedBooking?.listOfCustomers ?? [];
   const visibleCustomers = expandPassengers ? customers : customers.slice(0, 4);
+  const [signedQr, setSignedQr] = useState<{ bookingId: string; token: string; expiresAt?: string } | null>(null);
+
+  useEffect(() => {
+    if (!open || !selectedBooking?.id || !isPaidOrDone) return;
+    const controller = new AbortController();
+    void bookingServices
+      .getTicketToken(selectedBooking.id, controller.signal)
+      .then(res => {
+        if (!controller.signal.aborted && res.code === 1000 && res.result?.token) {
+          setSignedQr({
+            bookingId: String(selectedBooking.id),
+            token: res.result.token,
+            expiresAt: res.result.expiresAt,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [open, selectedBooking?.id, isPaidOrDone]);
+
+  const activeQr = signedQr && selectedBooking && signedQr.bookingId === String(selectedBooking.id) ? signedQr : null;
 
   return (
   <Modal
@@ -177,9 +203,16 @@ export default function BookingTicketModal({
                                 </div>
                               </div>
                             </div>
-                            <span className="shrink-0 rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-medium text-[#4B5563]">
-                              {passengerLabel(c.bookingType)}
-                            </span>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {ticketBadge === 'COMPLETED' && c.attendanceStatus && ATTENDANCE_LABELS[c.attendanceStatus] && (
+                                <AdminStatus tone={ATTENDANCE_LABELS[c.attendanceStatus].tone}>
+                                  {ATTENDANCE_LABELS[c.attendanceStatus].label}
+                                </AdminStatus>
+                              )}
+                              <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-medium text-[#4B5563]">
+                                {passengerLabel(c.bookingType)}
+                              </span>
+                            </div>
                           </div>
                         );
                       })}
@@ -203,13 +236,18 @@ export default function BookingTicketModal({
               {isPaidOrDone && (
                 <div className="mt-4 flex items-center gap-3 border-t border-[#E5E7EB] pt-4">
                   <QRCode
-                    value={`SGU-TOUR|BOOKING:${selectedBooking.id}|CODE:${selectedBooking.tourCode || ''}`}
+                    value={activeQr?.token || `SGU-TOUR|BOOKING:${selectedBooking.id}|CODE:${selectedBooking.tourCode || ''}`}
                     size={88}
                     bordered={false}
                   />
                   <div className="text-xs text-[#6B7280]">
                     <div className="font-semibold text-[#134E48]">Mã check-in điện tử</div>
                     <div>Xuất trình khi lên xe cùng SGU Tour.</div>
+                    {activeQr?.expiresAt && (
+                      <div className="mt-0.5 text-[11px] text-[#64748B]">
+                        Hiệu lực đến {formatAdminDatetime(activeQr.expiresAt)}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -258,6 +296,47 @@ export default function BookingTicketModal({
                     {selectedBooking.pickup.arrivalTime && <div>Giờ có mặt {selectedBooking.pickup.arrivalTime.slice(0, 5)} (giờ Việt Nam)</div>}
                     {selectedBooking.pickup.directionsUrl && /^https:\/\//i.test(selectedBooking.pickup.directionsUrl)
                       && <a href={selectedBooking.pickup.directionsUrl} target="_blank" rel="noopener noreferrer">Xem chỉ đường</a>}
+                  </div>
+                )}
+
+                {isPaidOrDone && (selectedBooking.guide || selectedBooking.guideAvailableAt) && (
+                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-3.5 text-xs">
+                    <div className="mb-2 font-semibold uppercase tracking-wide text-[#134E48]">
+                      Hướng dẫn viên
+                    </div>
+                    {selectedBooking.guide ? (
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <Avatar
+                            size={36}
+                            src={selectedBooking.guide.avatarUrl || undefined}
+                            style={{ backgroundColor: '#E6F4F1', color: '#134E48', fontWeight: 700 }}
+                          >
+                            {(selectedBooking.guide.displayName || 'H').trim().charAt(0).toUpperCase()}
+                          </Avatar>
+                          <div>
+                            <div className="font-semibold text-[#1F2937]">{selectedBooking.guide.displayName}</div>
+                            {selectedBooking.guide.publicPhone && (
+                              <div className="text-[#475569]">{selectedBooking.guide.publicPhone}</div>
+                            )}
+                          </div>
+                        </div>
+                        {selectedBooking.guide.publicPhone && (
+                          <a
+                            href={`tel:${selectedBooking.guide.publicPhone.replace(/[^+0-9]/g, '')}`}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#E6F4F1] px-2.5 py-1.5 font-semibold text-[#134E48] no-underline hover:bg-[#d5ece7]"
+                          >
+                            <PhoneOutlined /> Gọi
+                          </a>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-[#6B7280]">
+                        Thông tin hướng dẫn viên sẽ hiển thị từ{' '}
+                        <strong>{formatAdminDatetime(selectedBooking.guideAvailableAt ?? '')}</strong>{' '}
+                        (trong vòng 24 giờ trước giờ khởi hành).
+                      </div>
+                    )}
                   </div>
                 )}
 
