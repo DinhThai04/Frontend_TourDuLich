@@ -313,4 +313,15 @@ export const ALL_PERMISSIONS = {
     HISTORY: { code: 'RECONCILIATION_HISTORY', method: 'GET', apiPath: '/api/v1/payment/reconciliation/{txnRef}/history', module: 'PAYMENT_RECONCILIATION' },
     RESOLVE: { code: 'RECONCILIATION_RESOLVE', method: 'POST', apiPath: '/api/v1/payment/reconciliation/{txnRef}/resolve', module: 'PAYMENT_RECONCILIATION' },
   },
+
+  GUIDES: {
+    READ: { code: 'GUIDES_READ', method: 'GET', apiPath: '/api/v1/auth/users/tour-guides', module: 'GUIDES' },
+    MANAGE: { code: 'GUIDES_MANAGE', method: 'POST', apiPath: '/api/v1/auth/users/tour-guides', module: 'GUIDES' },
+  },
+
+  OPERATIONS: {
+    TOUR_GUIDE_OPERATE: { code: 'TOUR_GUIDE_OPERATE', method: 'GET', apiPath: '/api/v1/booking/operations/departures/assigned', module: 'OPERATIONS' },
+    DEPARTURES_OPERATE: { code: 'DEPARTURES_OPERATE', method: 'PUT', apiPath: '/api/v1/booking/operations/departures/{departureId}/manifest/guide', module: 'OPERATIONS' },
+    TRIP_REPORTS_REVIEW: { code: 'TRIP_REPORTS_REVIEW', method: 'POST', apiPath: '/api/v1/booking/operations/departures/{departureId}/manifest/report/review', module: 'OPERATIONS' },
+  },
 };
