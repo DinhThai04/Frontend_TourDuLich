@@ -168,12 +168,17 @@ export function Report({ priority }: { priority?: ReactNode }) {
 const auditLabels: Record<string, string> = {
   CAPACITY: 'Sức chứa / lịch', MEETING_POINT: 'Điểm tập trung', PRICE: 'Bảng giá',
   ROLE: 'Vai trò', MAIL_RETRY: 'Gửi lại email', BOOKING: 'Đặt chỗ', PAYMENT: 'Thanh toán',
-  INVOICE: 'Hóa đơn', TOUR: 'Tour', USER: 'Tài khoản',
+  INVOICE: 'Hóa đơn', TOUR: 'Tour', USER: 'Tài khoản', GUIDE: 'Hướng dẫn viên', INCIDENT: 'Sự cố chuyến',
 };
 
 const auditActions: Record<string, string> = {
   RECONCILIATION_RECORDED: 'Ghi nhận kết quả đối soát', REFUND_CONFIRMED: 'Ghi nhận khoản hoàn',
   PRICE_UPDATED: 'Cập nhật giá', GUIDE_ASSIGNED: 'Phân công hướng dẫn viên',
+  GUIDE_ACKNOWLEDGED: 'Hướng dẫn viên xác nhận nhận chuyến', GUIDE_DECLINED: 'Hướng dẫn viên từ chối chuyến',
+  GUIDE_PROFILE_CREATED: 'Tạo hồ sơ hướng dẫn viên', GUIDE_PROFILE_UPDATED: 'Cập nhật hồ sơ hướng dẫn viên',
+  GUIDE_STATUS_CHANGED: 'Đổi trạng thái hướng dẫn viên',
+  GUIDE_UNAVAILABILITY_CREATED: 'Đăng ký lịch nghỉ hướng dẫn viên', GUIDE_UNAVAILABILITY_DELETED: 'Hủy lịch nghỉ hướng dẫn viên',
+  INCIDENT_REPORTED: 'Báo cáo sự cố trên chuyến', INCIDENT_RESOLVED: 'Xử lý xong sự cố chuyến',
   DEPARTURE_CONFIRMED: 'Xác nhận xuất phát', DEPARTURE_INCIDENT_DECLARED: 'Khai báo sự cố chuyến',
   PICKUP_ASSIGNED_BY_ADMIN: 'Chọn điểm đón thay khách',
   GUIDE_UNASSIGNED: 'Gỡ phân công', DEPARTURE_COMPLETED: 'Chốt chuyến', DEPARTURE_CANCELLED: 'Hủy chuyến',

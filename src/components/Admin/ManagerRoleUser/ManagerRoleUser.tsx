@@ -20,6 +20,7 @@ import axios from 'axios';
 
 import { ALL_PERMISSIONS } from '@/config/permissions';
 import { useHasPermission } from '@/config/useHasPermission';
+import { PERMISSION_VIETNAMESE_LABELS } from '@/constants/hdvLabels';
 
 // ==== Types ====
 interface Role {
@@ -131,7 +132,10 @@ const ManagerRoleUser: React.FC<{ embedded?: boolean }> = ({ embedded }) => {
       dataIndex: 'name',
 
       ellipsis: true,
-      render: (_, row) => row.name !== row.code ? row.name : <code>{row.code}</code>,
+      render: (_, row) => {
+        const display = PERMISSION_VIETNAMESE_LABELS[row.code] || (row.name !== row.code ? row.name : '');
+        return display || <code>{row.code}</code>;
+      },
     },
     {
       title: 'Mã quyền',

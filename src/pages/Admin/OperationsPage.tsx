@@ -108,6 +108,7 @@ export default function OperationsPage() {
   const canSeeBookings = useHasPermission(P.BOOKINGS.GET_ALL);
   const canSeeInvoices = useHasPermission(P.INVOICES.GET_ALL);
   const admin = useHasPermission({ code: 'SGU_SUPER_ADMIN' });
+  const canOperateDepartures = useHasPermission({ anyOf: ['DEPARTURES_OPERATE', 'TRIP_REPORTS_REVIEW'] });
   const canReconcile = useHasPermission(P.PAYMENT_RECONCILIATION.GET_LIST);
   const canSeeDepartures = useHasPermission(P.TOUR_DEPARTURES.GET_LIST);
   const canSeeChanges = useHasPermission(P.BOOKING_CHANGES.READ);
@@ -136,7 +137,7 @@ export default function OperationsPage() {
         })} />}
       {admin && <RecentAudit />}
       </div>}
-    </> : view === 'inbox' ? <AdminInbox payment={canReconcile} changes={canSeeChanges && canSeeDepartures} integrity={canSeeBookings} operations={admin} />
+    </> : view === 'inbox' ? <AdminInbox payment={canReconcile} changes={canSeeChanges && canSeeDepartures} integrity={canSeeBookings} operations={canOperateDepartures} />
       : <Card><OperationsInsightsPanel /></Card>}
   </div>;
 }

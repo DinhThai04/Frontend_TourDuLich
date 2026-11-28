@@ -1,5 +1,5 @@
 import { Navigate } from 'react-router-dom';
-import { hasPermission, OPERATIONS_ACCESS, type RequiredPermission } from '@/config/access';
+import { GUIDES_READ, hasPermission, OPERATIONS_ACCESS, type RequiredPermission } from '@/config/access';
 import { ALL_PERMISSIONS as P } from '@/config/permissions';
 import { useAppSelector } from '@/store/hooks';
 
@@ -9,6 +9,7 @@ import { useAppSelector } from '@/store/hooks';
  */
 const LANDING_PAGES: Array<{ permission: RequiredPermission; path: string }> = [
   { permission: OPERATIONS_ACCESS, path: '/admin/operations' },
+  { permission: GUIDES_READ, path: '/admin/guides' },
   { permission: P.BOOKINGS.GET_ALL, path: '/admin/managerBooking' },
   { permission: P.INVOICES.GET_ALL, path: '/admin/managerInvoice' },
   { permission: P.TOURS.GET_LIST, path: '/admin/managerTour/list' },

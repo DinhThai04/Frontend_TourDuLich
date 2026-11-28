@@ -1,7 +1,8 @@
-import { hasPermission, OPERATIONS_ACCESS } from '@/config/access';
+import { GUIDES_READ, hasPermission, OPERATIONS_ACCESS } from '@/config/access';
 import React, { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import {
   UserOutlined,
+  UsergroupAddOutlined,
   ScheduleOutlined,
   StarOutlined,
   CalendarOutlined,
@@ -38,6 +39,7 @@ const pageTitles: Record<string, string> = {
   '/admin/authorization': 'Phân quyền',
   '/admin/tours': 'Tour',
   '/admin/departures': 'Lịch khởi hành',
+  '/admin/guides': 'Hướng dẫn viên',
   '/admin/inbox': 'Hộp công việc',
   '/admin/audit': 'Nhật ký quản trị',
   '/admin/managerUser': 'Người dùng',
@@ -173,6 +175,13 @@ const AdminSidebar: React.FC = () => {
     });
 
   }
+  if (hasPermission(user, GUIDES_READ)) {
+    menuItems.push({
+      key: '/admin/guides',
+      icon: <UsergroupAddOutlined />,
+      label: <Link to="/admin/guides">Hướng dẫn viên</Link>,
+    });
+  }
   if (hasPermission(user, ALL_PERMISSIONS.INVOICES.GET_ALL)) {
     menuItems.push({
       key: '/admin/managerInvoice',
@@ -198,9 +207,10 @@ const AdminSidebar: React.FC = () => {
   }
   const accounts = new Set(['/admin/managerUser', '/admin/authorization', '/admin/audit']);
   const overview = new Set(['/admin/operations', '/admin/inbox']);
+  const operations = new Set(['/admin/managerBooking', '/admin/guides']);
   const groups = [
     { key: 'overview', label: 'Tổng quan', children: menuItems.filter(item => overview.has(String(item?.key))) },
-    { key: 'operations', label: 'Vận hành', children: menuItems.filter(item => item && item.key === '/admin/managerBooking') },
+    { key: 'operations', label: 'Vận hành', children: menuItems.filter(item => item && operations.has(String(item.key))) },
     { key: 'tour', label: 'Tour', children: tourChildren },
     { key: 'finance', label: 'Tài chính', children: menuItems.filter(item => item?.key === '/admin/paymentReconciliation' || item?.key === '/admin/managerInvoice') },
     { key: 'access', label: 'Hệ thống', children: menuItems.filter(item => item && accounts.has(String(item.key))) },
@@ -221,6 +231,7 @@ const AdminSidebar: React.FC = () => {
     return () => window.removeEventListener('keydown', focusSearch);
   }, []);
   const currentMenu = location.pathname.startsWith('/admin/tours') ? '/admin/managerTour/list'
+    : location.pathname.startsWith('/admin/guides') ? '/admin/guides'
     : ['/admin/role', '/admin/managerRole'].includes(location.pathname) ? '/admin/authorization' : location.pathname;
   const itemsDropdown: MenuProps['items'] = [
     {

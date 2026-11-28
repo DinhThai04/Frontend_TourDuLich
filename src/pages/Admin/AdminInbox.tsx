@@ -12,7 +12,8 @@ import { AdminStatus } from '@/components/Admin/Shared/AdminStatus';
 import { formatAdminDatetime } from '@/components/Admin/Shared/adminDate';
 import { useApiQuery } from '@/hooks';
 import { reconciliationServices } from '@/services/reconciliationServices';
-import { departureManifest, type DepartureAlert } from '@/services/departureManifest';
+import { departureManifest } from '@/services/departureManifest';
+import { DEPARTURE_ALERT_LABELS } from '@/constants/hdvLabels';
 import { bookingChanges } from '@/services/bookingChangeServices';
 import { formatCurrencyVND } from '@/utils';
 import { errorMessage } from '@/utils/errors';
@@ -22,14 +23,6 @@ type Work = { id: string; kind: Kind; bookingId?: number; subject: string; detai
 type Queue = { items: Work[]; total: number; hasNext: boolean };
 type Review = { checkedAt: string; items: { booking_id: number; issue: string }[] };
 const names: Record<Kind, string> = { PAYMENT: 'Đối soát', CHANGE: 'Yêu cầu dời lịch', INTEGRITY: 'Đơn cần rà soát', DEPARTURE: 'Vận hành chuyến' };
-const departureIssues: Record<DepartureAlert['issue'], string> = {
-  OVERDUE_UNCONFIRMED: 'Quá giờ, chưa xác nhận khởi hành',
-  MISSING_GUIDE: 'Chưa phân công hướng dẫn viên',
-  MISSING_VEHICLE: 'Chưa gán xe có sức chứa',
-  OVER_CAPACITY: 'Số khách vượt sức chứa xe',
-  MISSING_PICKUP: 'Đơn đã thanh toán chưa chọn điểm đón',
-  NEEDS_RECONFIRMATION: 'Điểm đón đã thay đổi, cần xác nhận lại',
-};
 const integrityPath = '/booking/operations/integrity';
 const issueLabels: Record<string, string> = {
   MISSING_PAID_INVOICE: 'Đã ghi nhận thanh toán nhưng thiếu hóa đơn',
@@ -79,7 +72,7 @@ export default function AdminInbox({ payment, changes, integrity, operations }: 
         return { total: result.total, hasNext: result.hasNext, items: result.items.map(row => ({
           id: `departure-${row.departureId}-${row.issue}-${row.bookingId ?? 0}`,
           kind: 'DEPARTURE', bookingId: row.bookingId ?? undefined, subject: row.code || `Lịch #${row.departureId}`,
-          detail: `${departureIssues[row.issue]}${row.issue === 'OVER_CAPACITY' ? ` (${row.passengers}/${row.vehicleCapacity} chỗ)` : ''} · ${row.title}`,
+          detail: `${DEPARTURE_ALERT_LABELS[row.issue]?.label ?? row.issue}${row.issue === 'OVER_CAPACITY' ? ` (${row.passengers}/${row.vehicleCapacity} chỗ)` : ''} · ${row.title}`,
           createdAt: row.departure,
           href: `/admin/tours/${row.tourId}/departures?departureId=${row.departureId}&operation=1${row.bookingId ? `&pickupBookingId=${row.bookingId}` : ''}`,
         })) };

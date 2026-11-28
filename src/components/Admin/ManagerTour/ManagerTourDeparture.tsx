@@ -8,9 +8,12 @@ import { AdminProTable as ProTable } from '@/components/Admin/Shared/AdminTable'
 import ScheduleChangesPanel from './ScheduleChangesPanel';
 import { useRef, useState } from 'react';
 import { MoreOutlined, PlusOutlined, CalendarOutlined, TeamOutlined, EnvironmentOutlined } from '@ant-design/icons';
-import { Button, Modal, message, Alert, DatePicker, Dropdown, Progress, Select, Space } from 'antd';
+import { Button, Input, Modal, message, Alert, DatePicker, Dropdown, Progress, Select, Space } from 'antd';
 import { type ProColumns } from '@ant-design/pro-components';
 import type { ITourDeparture } from '@/types/Tour';
+import { ASSIGNMENT_LABELS } from '@/constants/hdvLabels';
+import { departureManifest, type GuideScheduleItem } from '@/services/departureManifest';
+import { guideServices } from '@/services/guideServices';
 import { addTourDeparture, getAllTourDeparture, getDepartureHistoryByTourId, updateTourDeparture, getDepartureCapacity, getAllTours, getTourDepartureById, openTourDeparture } from '@/services/tourServices';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useHasPermission } from '@/config/useHasPermission';
@@ -47,7 +50,12 @@ export default function ManagerTourDeparture() {
   const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(() => search.get('upcoming') === '7' ? [dayjs(), dayjs().add(6, 'day')] : null);
   const [selected, setSelected] = useState<DepartureCapacity | null>(null);
   const [manifestDeparture, setManifestDeparture] = useState<ITourDeparture>();
-  const canOperate = useHasPermission({ code: "SGU_SUPER_ADMIN" });
+  const canOperate = useHasPermission({ anyOf: ['DEPARTURES_OPERATE', 'TRIP_REPORTS_REVIEW'] });
+  const canAssignGuide = useHasPermission({ code: 'DEPARTURES_OPERATE' });
+  const [assignDeparture, setAssignDeparture] = useState<ITourDeparture>();
+  const [assignGuideId, setAssignGuideId] = useState<number | null>(null);
+  const [assignReason, setAssignReason] = useState('');
+  const [assigning, setAssigning] = useState(false);
   const [meetingDeparture, setMeetingDeparture] = useState<ITourDeparture>();
   const [saving, setSaving] = useState(false);
   /** Later clicks reload the capacity panel; an older response must not overwrite the newer one. */
@@ -76,6 +84,23 @@ export default function ManagerTourDeparture() {
     },
     { enabled: tourId == null, deps: [tourId], onError: (msg) => message.error(msg) },
   );
+  const { data: guideSchedule = [], refresh: refreshGuideSchedule } = useApiQuery(
+    async () => {
+      const result = await departureManifest.guideSchedule();
+      if (result.code !== 1000) return [];
+      return result.result ?? [];
+    },
+    { enabled: canOperate && !focusRequestId, deps: [canOperate, focusRequestId] },
+  );
+  const { data: guideList = [] } = useApiQuery(
+    async () => {
+      const result = await guideServices.list();
+      if (result.code !== 1000) return [];
+      return result.result ?? [];
+    },
+    { enabled: canAssignGuide && !!assignDeparture, deps: [canAssignGuide, !!assignDeparture] },
+  );
+  const guideByDeparture = new Map<number, GuideScheduleItem>(guideSchedule.map(item => [item.departureId, item]));
   async function create(values: { capacity: number; departureDate: string; returnDate: string }) {
     const selectedTourId = tourId ?? formTour;
     if (!selectedTourId) return false;
@@ -130,6 +155,20 @@ export default function ManagerTourDeparture() {
       {row.capacity > 0 && <Progress size="small" percent={Math.max(0, Math.min(100, (row.capacity - row.availableSeats) / row.capacity * 100))} showInfo={false} />}
     </> },
     { title: 'Giá người lớn', align: 'right', responsive: ['lg'], render: (_, row) => row.tourPrice?.adultPrice == null ? '—' : formatCurrencyVND(row.tourPrice.adultPrice) },
+    ...(canOperate ? [{
+      title: 'HDV',
+      render: (_: unknown, row: ITourDeparture) => {
+        const info = guideByDeparture.get(Number(row.id));
+        if (!info?.guideAccountId) return <AdminStatus tone="warning">Chưa gán</AdminStatus>;
+        const assignMeta = info.assignmentStatus ? ASSIGNMENT_LABELS[info.assignmentStatus] : undefined;
+        return (
+          <Space direction="vertical" size={2}>
+            <span>{info.guideName || `HDV #${info.guideAccountId}`}</span>
+            {assignMeta && <AdminStatus tone={assignMeta.tone}>{assignMeta.label}</AdminStatus>}
+          </Space>
+        );
+      },
+    }] : []),
     { title: 'Trạng thái', render: (_, row) => {
       const label = departureStatus(row);
       return <AdminStatus tone={label === 'Mở bán' ? 'success' : label === 'Gần đầy' ? 'attention' : label === 'Đã hủy' ? 'danger' : label === 'Đến giờ dự kiến đi' ? 'info' : 'neutral'}>{label}</AdminStatus>;
@@ -152,6 +191,12 @@ export default function ManagerTourDeparture() {
         },
       })}>Mở bán</Button>}
       {canOperate && <Button type="link" size="small" onClick={() => setManifestDeparture(row)}>Vận hành</Button>}
+      {canAssignGuide && <Button type="link" size="small" onClick={() => {
+        const current = guideByDeparture.get(Number(row.id));
+        setAssignDeparture(row);
+        setAssignGuideId(current?.guideAccountId ?? null);
+        setAssignReason('');
+      }}>Gán HDV</Button>}
       <Dropdown placement="bottomRight" rootClassName="admin-row-menu" getPopupContainer={trigger => trigger.ownerDocument.body} menu={{ items: [
       ...(canSeeBookings ? [{ key: 'bookings', icon: <TeamOutlined />, label: 'Xem đặt chỗ của lịch này', onClick: () => navigate(`/admin/managerBooking?departureId=${row.id}`) }] : []),
       { key: 'capacity', icon: <CalendarOutlined />, label: 'Sức chứa/lịch', onClick: () => void loadCapacity(Number(row.id)) },
@@ -217,5 +262,58 @@ export default function ManagerTourDeparture() {
     </Modal>
     {tourId && !focusDepartureId && <div className={focusRequestId ? undefined : "mt-5"}><ScheduleChangesPanel tourId={tourId} focusRequestId={focusRequestId} incidentDepartureId={incidentDepartureId}
       onChanged={() => { if (!focusRequestId) void refresh(); }} /></div>}
+    <Modal
+      title={assignDeparture ? `Phân công HDV · ${assignDeparture.tourCode || `#${assignDeparture.id}`}` : 'Phân công hướng dẫn viên'}
+      open={!!assignDeparture}
+      onCancel={() => setAssignDeparture(undefined)}
+      footer={[
+        <Button key="cancel" onClick={() => setAssignDeparture(undefined)}>Hủy</Button>,
+        <Button
+          key="save"
+          type="primary"
+          loading={assigning}
+          onClick={async () => {
+            if (!assignDeparture) return;
+            setAssigning(true);
+            try {
+              const res = await departureManifest.assign(Number(assignDeparture.id), assignGuideId, false, assignReason.trim() || undefined);
+              if (res.code !== 1000) throw new Error(res.message || 'Chưa phân công được hướng dẫn viên.');
+              message.success(assignGuideId ? 'Đã phân công hướng dẫn viên.' : 'Đã gỡ phân công hướng dẫn viên.');
+              setAssignDeparture(undefined);
+              await refreshGuideSchedule();
+            } catch (error) {
+              message.error(errorText(error));
+            } finally {
+              setAssigning(false);
+            }
+          }}
+        >
+          Lưu
+        </Button>,
+      ]}
+    >
+      <Space direction="vertical" className="w-full">
+        <Select
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          placeholder="Chọn hướng dẫn viên (để trống để gỡ)"
+          className="w-full"
+          value={assignGuideId ?? undefined}
+          onChange={value => setAssignGuideId(value ?? null)}
+          options={guideList.map(g => ({
+            value: g.userId ?? g.id,
+            label: `${g.fullName || g.name}${g.guideCode ? ` (${g.guideCode})` : ''}`,
+          }))}
+        />
+        <Input.TextArea
+          rows={2}
+          maxLength={500}
+          placeholder="Lý do phân công / thay đổi (bắt buộc nếu trong vòng 24 giờ trước giờ đi)"
+          value={assignReason}
+          onChange={event => setAssignReason(event.target.value)}
+        />
+      </Space>
+    </Modal>
   </>;
 }
