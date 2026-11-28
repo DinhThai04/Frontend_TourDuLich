@@ -344,14 +344,15 @@ export default function GuideManagementPage() {
                       {
                         title: 'Hướng dẫn viên',
                         render: (_, row) => {
-                          if (!row.guideAccountId) {
+                          const assignedId = row.guideId ?? row.guideAccountId;
+                          if (!assignedId) {
                             return <AdminStatus tone="warning">Chưa phân công</AdminStatus>;
                           }
                           const assignMeta = row.assignmentStatus ? ASSIGNMENT_LABELS[row.assignmentStatus] : undefined;
                           return (
                             <Space direction="vertical" size={2}>
                               <span>
-                                <strong>{row.guideName || `HDV #${row.guideAccountId}`}</strong>
+                                <strong>{row.guideName || `HDV #${assignedId}`}</strong>
                                 {row.guideCode && <Tag className="ml-1">{row.guideCode}</Tag>}
                               </span>
                               {assignMeta && <AdminStatus tone={assignMeta.tone}>{assignMeta.label}</AdminStatus>}
@@ -367,32 +368,35 @@ export default function GuideManagementPage() {
                       },
                       {
                         title: 'Thao tác',
-                        render: (_, row) => (
-                          <RowActions
-                            subject={`lịch #${row.departureId}`}
-                            href={row.tourId ? `/admin/tours/${row.tourId}/departures?departureId=${row.departureId}&operation=1` : undefined}
-                            items={[
-                              ...(canOperate
-                                ? [{
-                                    key: 'assign',
-                                    label: row.guideAccountId ? 'Đổi hướng dẫn viên' : 'Phân công hướng dẫn viên',
-                                    onClick: () => {
-                                      setAssignTarget(row);
-                                      setAssignGuideId(row.guideAccountId ?? null);
-                                      setAssignReason('');
-                                    },
-                                  }]
-                                : []),
-                              ...(row.tourId
-                                ? [{
-                                    key: 'open-manifest',
-                                    label: 'Mở vận hành chuyến',
-                                    onClick: () => navigate(`/admin/tours/${row.tourId}/departures?departureId=${row.departureId}&operation=1`),
-                                  }]
-                                : []),
-                            ]}
-                          />
-                        ),
+                        render: (_, row) => {
+                          const assignedId = row.guideId ?? row.guideAccountId ?? null;
+                          return (
+                            <RowActions
+                              subject={`lịch #${row.departureId}`}
+                              href={row.tourId ? `/admin/tours/${row.tourId}/departures?departureId=${row.departureId}&operation=1` : undefined}
+                              items={[
+                                ...(canOperate
+                                  ? [{
+                                      key: 'assign',
+                                      label: assignedId ? 'Đổi hướng dẫn viên' : 'Phân công hướng dẫn viên',
+                                      onClick: () => {
+                                        setAssignTarget(row);
+                                        setAssignGuideId(assignedId);
+                                        setAssignReason('');
+                                      },
+                                    }]
+                                  : []),
+                                ...(row.tourId
+                                  ? [{
+                                      key: 'open-manifest',
+                                      label: 'Mở vận hành chuyến',
+                                      onClick: () => navigate(`/admin/tours/${row.tourId}/departures?departureId=${row.departureId}&operation=1`),
+                                    }]
+                                  : []),
+                              ]}
+                            />
+                          );
+                        },
                       },
                     ]}
                   />
@@ -402,7 +406,7 @@ export default function GuideManagementPage() {
                   </Typography.Title>
                   {statsQuery.error && <Alert showIcon type="warning" message={statsQuery.error} />}
                   <AdminTable<GuideStatsItem>
-                    rowKey="guideAccountId"
+                    rowKey={row => String(row.guideId ?? row.guideAccountId ?? 0)}
                     size="small"
                     loading={statsQuery.loading}
                     dataSource={statsQuery.data ?? []}
@@ -411,19 +415,41 @@ export default function GuideManagementPage() {
                     columns={[
                       {
                         title: 'Hướng dẫn viên',
-                        render: (_, row) => (
-                          <Space>
-                            <strong>{row.guideName || `HDV #${row.guideAccountId}`}</strong>
-                            {row.guideCode && <Tag>{row.guideCode}</Tag>}
-                          </Space>
-                        ),
+                        render: (_, row) => {
+                          const gid = row.guideId ?? row.guideAccountId;
+                          return (
+                            <Space>
+                              <strong>{row.guideName || `HDV #${gid}`}</strong>
+                              {row.guideCode && <Tag>{row.guideCode}</Tag>}
+                            </Space>
+                          );
+                        },
                       },
-                      { title: 'Tổng chuyến', dataIndex: 'totalTrips', align: 'right' },
-                      { title: 'Đã hoàn thành', dataIndex: 'completedTrips', align: 'right' },
                       {
-                        title: 'Báo cáo đúng hạn',
+                        title: 'Tổng chuyến',
                         align: 'right',
-                        render: (_, row) => (row.onTimeReportRate != null ? `${Math.round(row.onTimeReportRate * 100)}%` : '—'),
+                        render: (_, row) => row.totalAssigned ?? row.totalTrips ?? 0,
+                      },
+                      {
+                        title: 'Đã nhận',
+                        align: 'right',
+                        render: (_, row) => row.acknowledgedCount ?? 0,
+                      },
+                      {
+                        title: 'Đã hoàn thành',
+                        align: 'right',
+                        render: (_, row) => row.completedCount ?? row.completedTrips ?? 0,
+                      },
+                      {
+                        title: 'Báo cáo đã nộp',
+                        align: 'right',
+                        render: (_, row) => (
+                          row.reportSubmittedCount != null
+                            ? row.reportSubmittedCount
+                            : row.onTimeReportRate != null
+                              ? `${Math.round(row.onTimeReportRate * 100)}%`
+                              : '—'
+                        ),
                       },
                       { title: 'Sự cố', dataIndex: 'incidentCount', align: 'right', render: v => v ?? 0 },
                     ]}

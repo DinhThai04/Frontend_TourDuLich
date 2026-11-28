@@ -117,13 +117,14 @@ export type QrResolveResult = {
 
 export type GuideScheduleItem = {
   departureId: number;
+  guideId?: number | null;
+  guideAccountId?: number | null;
   tourId?: number;
   tourCode?: string;
   tourName?: string;
   startAt?: string;
   endAt?: string;
   phase?: DeparturePhase;
-  guideAccountId?: number | null;
   guideName?: string | null;
   guideCode?: string | null;
   assignmentStatus?: GuideAssignmentStatus | null;
@@ -132,13 +133,17 @@ export type GuideScheduleItem = {
 };
 
 export type GuideStatsItem = {
-  guideAccountId: number;
+  guideId?: number;
+  guideAccountId?: number;
   guideName?: string;
   guideCode?: string;
-  totalTrips: number;
-  completedTrips: number;
+  totalAssigned?: number;
+  totalTrips?: number;
+  completedCount?: number;
+  completedTrips?: number;
   acknowledgedCount?: number;
   declinedCount?: number;
+  reportSubmittedCount?: number;
   onTimeReportRate?: number;
   incidentCount?: number;
 };

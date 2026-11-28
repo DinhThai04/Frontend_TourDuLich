@@ -159,11 +159,12 @@ export default function ManagerTourDeparture() {
       title: 'HDV',
       render: (_: unknown, row: ITourDeparture) => {
         const info = guideByDeparture.get(Number(row.id));
-        if (!info?.guideAccountId) return <AdminStatus tone="warning">Chưa gán</AdminStatus>;
-        const assignMeta = info.assignmentStatus ? ASSIGNMENT_LABELS[info.assignmentStatus] : undefined;
+        const assignedId = info?.guideId ?? info?.guideAccountId;
+        if (!assignedId) return <AdminStatus tone="warning">Chưa gán</AdminStatus>;
+        const assignMeta = info?.assignmentStatus ? ASSIGNMENT_LABELS[info.assignmentStatus] : undefined;
         return (
           <Space direction="vertical" size={2}>
-            <span>{info.guideName || `HDV #${info.guideAccountId}`}</span>
+            <span>{info?.guideName || `HDV #${assignedId}`}</span>
             {assignMeta && <AdminStatus tone={assignMeta.tone}>{assignMeta.label}</AdminStatus>}
           </Space>
         );
@@ -194,7 +195,7 @@ export default function ManagerTourDeparture() {
       {canAssignGuide && <Button type="link" size="small" onClick={() => {
         const current = guideByDeparture.get(Number(row.id));
         setAssignDeparture(row);
-        setAssignGuideId(current?.guideAccountId ?? null);
+        setAssignGuideId(current?.guideId ?? current?.guideAccountId ?? null);
         setAssignReason('');
       }}>Gán HDV</Button>}
       <Dropdown placement="bottomRight" rootClassName="admin-row-menu" getPopupContainer={trigger => trigger.ownerDocument.body} menu={{ items: [
