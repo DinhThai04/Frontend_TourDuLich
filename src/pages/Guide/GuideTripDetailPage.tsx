@@ -1,0 +1,737 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  Alert,
+  Button,
+  Card,
+  DatePicker,
+  Descriptions,
+  Empty,
+  Form,
+  Input,
+  List,
+  Modal,
+  Select,
+  Space,
+  Spin,
+  Tabs,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import {
+  ArrowLeftOutlined,
+  EnvironmentOutlined,
+  PhoneOutlined,
+  PlusOutlined,
+  QrcodeOutlined,
+  ReloadOutlined,
+} from '@ant-design/icons';
+import type { Dayjs } from 'dayjs';
+import { AdminStatus } from '@/components/Admin/Shared/AdminStatus';
+import { formatAdminDatetime } from '@/components/Admin/Shared/adminDate';
+import { TripProgress, TripReportPanel } from '@/components/Admin/ManagerTour/ModelTourDeparture/TripWorkflow';
+import {
+  ASSIGNMENT_LABELS,
+  ATTENDANCE_LABELS,
+  INCIDENT_SEVERITY_LABELS,
+  INCIDENT_STATUS_LABELS,
+  PHASE_LABELS,
+  type IncidentSeverity,
+} from '@/constants/hdvLabels';
+import {
+  departureManifest,
+  hasBoarded,
+  type Attendance,
+  type DepartureIncident,
+  type Manifest,
+  type ManifestPassenger,
+  type TripReport,
+} from '@/services/departureManifest';
+import { getTourById, getTourDepartureById } from '@/services/tourServices';
+import type { ITourDeparture } from '@/types/Tour';
+import { errorMessage } from '@/utils/errors';
+
+type TripTab = 'tong-quan' | 'diem-danh' | 'lich-trinh' | 'su-co' | 'bao-cao';
+
+const VALID_TABS: TripTab[] = ['tong-quan', 'diem-danh', 'lich-trinh', 'su-co', 'bao-cao'];
+
+export default function GuideTripDetailPage() {
+  const { departureId: rawId } = useParams();
+  const departureId = Number(rawId);
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const requestedTab = params.get('tab') as TripTab | null;
+  const activeTab: TripTab = requestedTab && VALID_TABS.includes(requestedTab) ? requestedTab : 'tong-quan';
+
+  const [departure, setDeparture] = useState<ITourDeparture>();
+  const [tourTitle, setTourTitle] = useState<string>();
+  const [manifest, setManifest] = useState<Manifest>();
+  const [report, setReport] = useState<TripReport | null>();
+  const [phones, setPhones] = useState<Record<number, string>>({});
+  const [incidents, setIncidents] = useState<DepartureIncident[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const [pickupFilter, setPickupFilter] = useState<string>();
+  const [statusFilter, setStatusFilter] = useState<'all' | 'boarded' | 'RETURNED' | 'NO_SHOW'>('all');
+  const [passengerQuery, setPassengerQuery] = useState('');
+  const [noteModal, setNoteModal] = useState<{ passenger: ManifestPassenger; status: Attendance; note: string }>();
+
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [actualTime, setActualTime] = useState<Dayjs | null>(null);
+  const [confirmReason, setConfirmReason] = useState('');
+
+  const [declineOpen, setDeclineOpen] = useState(false);
+  const [declineReason, setDeclineReason] = useState('');
+
+  const [incidentModalOpen, setIncidentModalOpen] = useState(false);
+  const [incidentForm] = Form.useForm<{ severity: IncidentSeverity; category: string; title: string; description: string }>();
+
+  const loadAll = useCallback(async (signal?: AbortSignal) => {
+    if (!Number.isFinite(departureId) || departureId <= 0) {
+      setError('Mã lịch khởi hành không hợp lệ.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const [manifestRes, depRes, reportRes, contactsRes, incidentsRes] = await Promise.allSettled([
+        departureManifest.get(departureId, signal),
+        getTourDepartureById(departureId),
+        departureManifest.report(departureId),
+        departureManifest.contacts(departureId),
+        departureManifest.incidents(departureId, signal),
+      ]);
+      if (signal?.aborted) return;
+
+      if (manifestRes.status === 'fulfilled' && manifestRes.value.code === 1000 && manifestRes.value.result) {
+        setManifest(manifestRes.value.result);
+      } else {
+        const msg = manifestRes.status === 'fulfilled' ? manifestRes.value.message : errorMessage(manifestRes.reason);
+        throw new Error(msg || 'Không tải được dữ liệu vận hành chuyến.');
+      }
+
+      if (depRes.status === 'fulfilled' && depRes.value.code === 1000 && depRes.value.result) {
+        setDeparture(depRes.value.result);
+        if (depRes.value.result.tourId) {
+          void getTourById(depRes.value.result.tourId, signal)
+            .then(tourRes => {
+              if (!signal?.aborted && tourRes.code === 1000) setTourTitle(tourRes.result?.tourTitle);
+            })
+            .catch(() => {});
+        }
+      }
+      if (reportRes.status === 'fulfilled' && reportRes.value.code === 1000) {
+        setReport(reportRes.value.result ?? null);
+      }
+      if (contactsRes.status === 'fulfilled' && contactsRes.value.code === 1000 && contactsRes.value.result) {
+        setPhones(contactsRes.value.result);
+      }
+      if (incidentsRes.status === 'fulfilled' && incidentsRes.value.code === 1000 && incidentsRes.value.result) {
+        setIncidents(incidentsRes.value.result);
+      }
+    } catch (failure) {
+      if (!signal?.aborted) setError(errorMessage(failure, 'Chưa tải được thông tin chuyến.'));
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, [departureId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadAll(controller.signal);
+    return () => controller.abort();
+  }, [loadAll]);
+
+  const runManifestAction = async (action: () => Promise<{ code: number; message?: string; result?: Manifest }>, okMsg?: string) => {
+    setBusy(true);
+    try {
+      const response = await action();
+      if (response.code !== 1000 || !response.result) throw new Error(response.message || 'Chưa lưu được thay đổi.');
+      setManifest(response.result);
+      if (okMsg) message.success(okMsg);
+      return true;
+    } catch (failure) {
+      message.error(errorMessage(failure, 'Chưa lưu được thay đổi.'));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const phase = manifest?.phase;
+  const phaseMeta = phase ? PHASE_LABELS[phase] : undefined;
+  const assignMeta = manifest?.guideAssignmentStatus ? ASSIGNMENT_LABELS[manifest.guideAssignmentStatus] : undefined;
+  const reportLocked = report?.status === 'SUBMITTED' || report?.status === 'APPROVED';
+  const canMark = !reportLocked && (phase === 'BOARDING' || phase === 'IN_PROGRESS' || phase === 'AWAITING_CLOSEOUT' || phase === 'OVERDUE_UNCONFIRMED');
+  const isOverdue = phase === 'OVERDUE_UNCONFIRMED';
+
+  const confirmLate = departure
+    ? Date.now() >= new Date(`${departure.departureDate.slice(0, 19)}+07:00`).getTime() + 15 * 60_000
+      || Date.now() >= new Date(`${departure.returnDate.slice(0, 19)}+07:00`).getTime()
+    : false;
+
+  const allPassengers = manifest?.passengers ?? [];
+  const pickupOptions = [...new Set(allPassengers.map(item => item.meetingPointName).filter((v): v is string => !!v))];
+  const queryNorm = passengerQuery.trim().toLocaleLowerCase('vi');
+  const visiblePassengers = allPassengers.filter(item =>
+    (!pickupFilter || pickupFilter === item.meetingPointName)
+    && (statusFilter === 'all' || (statusFilter === 'boarded' ? hasBoarded(item) : item.status === statusFilter))
+    && (!queryNorm
+      || item.name.toLocaleLowerCase('vi').includes(queryNorm)
+      || (/^#?[0-9]+$/.test(queryNorm) && String(item.bookingId).includes(queryNorm.replace(/^#/, '')))),
+  );
+
+  const handleMark = (passenger: ManifestPassenger, nextStatus: Attendance) => {
+    if (nextStatus === 'SEPARATED' || nextStatus === 'UNVERIFIED_RETURN' || isOverdue) {
+      setNoteModal({ passenger, status: nextStatus, note: '' });
+      return;
+    }
+    void runManifestAction(() => departureManifest.mark(departureId, passenger.customerId, nextStatus));
+  };
+
+  const handleCreateIncident = async () => {
+    try {
+      const values = await incidentForm.validateFields();
+      setBusy(true);
+      const response = await departureManifest.createIncident(departureId, {
+        severity: values.severity,
+        category: values.category?.trim() || undefined,
+        title: values.title.trim(),
+        description: values.description?.trim() || undefined,
+      });
+      if (response.code !== 1000) throw new Error(response.message || 'Chưa ghi nhận được sự cố.');
+      message.success('Đã ghi nhận sự cố chuyến đi.');
+      incidentForm.resetFields();
+      setIncidentModalOpen(false);
+      await loadAll();
+    } catch (failure) {
+      if (failure && typeof failure === 'object' && 'errorFields' in failure) return;
+      message.error(errorMessage(failure, 'Chưa ghi nhận được sự cố.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/van-hanh-chuyen/chuyen')}>
+          Về danh sách chuyến
+        </Button>
+        <Space wrap>
+          {canMark && (
+            <Button
+              type="primary"
+              icon={<QrcodeOutlined />}
+              onClick={() => navigate(`/van-hanh-chuyen/quet-qr/${departureId}`)}
+            >
+              Quét QR điểm danh
+            </Button>
+          )}
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadAll()}>
+            Làm mới
+          </Button>
+        </Space>
+      </div>
+
+      {error && <Alert showIcon type="error" message={error} />}
+      {loading && !manifest && (
+        <Card>
+          <Spin />
+        </Card>
+      )}
+
+      {manifest && (
+        <Card>
+          <div className="mb-4 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Typography.Title level={4} className="!mb-0 !text-[#134E48]">
+                {tourTitle || departure?.tourCode || `Lịch khởi hành #${departureId}`}
+              </Typography.Title>
+              {departure?.tourCode && <Tag>{departure.tourCode}</Tag>}
+              {phaseMeta && <AdminStatus tone={phaseMeta.tone}>{phaseMeta.label}</AdminStatus>}
+              {assignMeta && <AdminStatus tone={assignMeta.tone}>{assignMeta.label}</AdminStatus>}
+            </div>
+            {departure && (
+              <Typography.Text type="secondary">
+                {formatAdminDatetime(departure.departureDate)} → {formatAdminDatetime(departure.returnDate)}
+              </Typography.Text>
+            )}
+          </div>
+
+          {manifest.guideAssignmentStatus === 'ASSIGNED' && (
+            <Alert
+              showIcon
+              type="warning"
+              className="!mb-4"
+              message="Bạn được phân công phụ trách chuyến này"
+              description="Vui lòng xác nhận nhận chuyến hoặc thông báo từ chối để điều hành viên sắp xếp kịp thời."
+              action={
+                <Space wrap>
+                  <Button
+                    type="primary"
+                    size="small"
+                    loading={busy}
+                    onClick={() => void runManifestAction(() => departureManifest.acknowledgeGuide(departureId), 'Đã xác nhận nhận chuyến.')}
+                  >
+                    Xác nhận nhận chuyến
+                  </Button>
+                  <Button danger size="small" disabled={busy} onClick={() => setDeclineOpen(true)}>
+                    Từ chối
+                  </Button>
+                </Space>
+              }
+            />
+          )}
+
+          {phase === 'OVERDUE_UNCONFIRMED' && (
+            <Alert
+              showIcon
+              type="warning"
+              className="!mb-4"
+              message="Quá giờ chưa xác nhận xuất phát"
+              description="Vui lòng xác nhận thời điểm xe đã xuất phát. Khi điểm danh muộn, hệ thống yêu cầu nhập ghi chú."
+              action={
+                <Button type="primary" size="small" onClick={() => setConfirmOpen(true)}>
+                  Xác nhận xuất phát
+                </Button>
+              }
+            />
+          )}
+
+          <Tabs
+            activeKey={activeTab}
+            onChange={key => setParams({ tab: key })}
+            items={[
+              {
+                key: 'tong-quan',
+                label: 'Tổng quan',
+                children: (
+                  <div className="space-y-4">
+                    <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
+                      <Descriptions.Item label="Mã lịch">#{departureId}</Descriptions.Item>
+                      <Descriptions.Item label="Trạng thái chuyến">
+                        {phaseMeta ? <AdminStatus tone={phaseMeta.tone}>{phaseMeta.label}</AdminStatus> : '—'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Khởi hành dự kiến">
+                        {departure?.departureDate ? formatAdminDatetime(departure.departureDate) : '—'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Trở về dự kiến">
+                        {departure?.returnDate ? formatAdminDatetime(departure.returnDate) : '—'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Xuất phát thực tế">
+                        {manifest.actualDepartureAt ? formatAdminDatetime(manifest.actualDepartureAt) : 'Chưa xác nhận'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Hành khách đã lên xe">
+                        {allPassengers.filter(hasBoarded).length} / {allPassengers.length}
+                      </Descriptions.Item>
+                    </Descriptions>
+
+                    {(phase === 'BOARDING' || phase === 'OVERDUE_UNCONFIRMED') && !manifest.actualDepartureAt && (
+                      <Button type="primary" onClick={() => setConfirmOpen(true)}>
+                        Xác nhận xe đã xuất phát
+                      </Button>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                key: 'diem-danh',
+                label: `Điểm danh (${allPassengers.length})`,
+                children: (
+                  <div className="space-y-3">
+                    {manifest.passengerDetailsRestricted && (
+                      <Alert
+                        showIcon
+                        type="info"
+                        message="Thông tin chi tiết hành khách và số điện thoại đã được ẩn sau 7 ngày kể từ khi chuyến hoàn thành."
+                      />
+                    )}
+
+                    <Space wrap className="w-full justify-between">
+                      <Space wrap>
+                        {([
+                          ['all', `Tất cả (${allPassengers.length})`],
+                          ['boarded', `Đã lên xe (${allPassengers.filter(hasBoarded).length})`],
+                          ['RETURNED', `Đã về (${allPassengers.filter(p => p.status === 'RETURNED').length})`],
+                          ['NO_SHOW', `Vắng mặt (${allPassengers.filter(p => p.status === 'NO_SHOW').length})`],
+                        ] as const).map(([key, label]) => (
+                          <Button
+                            key={key}
+                            size="small"
+                            type={statusFilter === key ? 'primary' : 'default'}
+                            onClick={() => setStatusFilter(key)}
+                          >
+                            {label}
+                          </Button>
+                        ))}
+                      </Space>
+                      {canMark && (
+                        <Button
+                          size="small"
+                          icon={<QrcodeOutlined />}
+                          onClick={() => navigate(`/van-hanh-chuyen/quet-qr/${departureId}`)}
+                        >
+                          Quét QR
+                        </Button>
+                      )}
+                    </Space>
+
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <Input
+                        allowClear
+                        placeholder="Tìm tên hành khách hoặc #mã đơn"
+                        value={passengerQuery}
+                        onChange={event => setPassengerQuery(event.target.value)}
+                      />
+                      {pickupOptions.length > 0 && (
+                        <Select
+                          allowClear
+                          placeholder="Lọc theo điểm đón"
+                          value={pickupFilter}
+                          onChange={setPickupFilter}
+                          options={pickupOptions.map(val => ({ value: val, label: val }))}
+                        />
+                      )}
+                    </div>
+
+                    {visiblePassengers.length === 0 ? (
+                      <Empty
+                        image={Empty.PRESENTED_IMAGE_SIMPLE}
+                        description="Không có hành khách phù hợp."
+                      />
+                    ) : (
+                      <ul className="m-0 grid list-none gap-2 p-0">
+                        {visiblePassengers.map(passenger => {
+                          const meta = ATTENDANCE_LABELS[passenger.status];
+                          const phone = phones[passenger.accountId];
+                          const nextQuick: Attendance | null = passenger.status === 'EXPECTED'
+                            ? 'BOARDED'
+                            : passenger.status === 'BOARDED' && phase !== 'BOARDING' && phase !== 'OVERDUE_UNCONFIRMED'
+                              ? 'RETURNED'
+                              : null;
+
+                          const choices: Attendance[] = [passenger.status];
+                          if (passenger.status === 'EXPECTED') choices.push('BOARDED');
+                          if (phase !== 'BOARDING' && passenger.status === 'EXPECTED') choices.push('NO_SHOW');
+                          if (phase !== 'BOARDING' && phase !== 'OVERDUE_UNCONFIRMED' && passenger.status === 'BOARDED') {
+                            choices.push('RETURNED', 'SEPARATED', 'UNVERIFIED_RETURN');
+                          }
+                          const options = [...new Set(choices)].map(value => ({
+                            value,
+                            label: ATTENDANCE_LABELS[value].label,
+                          }));
+
+                          return (
+                            <li
+                              key={passenger.customerId}
+                              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DDE9E6] bg-white px-4 py-3"
+                            >
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <strong>{passenger.name}</strong>
+                                  <Tag>#{passenger.bookingId}</Tag>
+                                  <AdminStatus tone={meta.tone}>{meta.label}</AdminStatus>
+                                </div>
+                                {passenger.meetingPointName && (
+                                  <div className="text-xs text-[#64748B]">
+                                    <EnvironmentOutlined className="mr-1" />
+                                    {passenger.meetingPointName}
+                                    {passenger.pickupTime && ` · ${passenger.pickupTime.slice(0, 5)}`}
+                                  </div>
+                                )}
+                                {phone && (
+                                  <div className="text-xs text-[#475569]">
+                                    <PhoneOutlined className="mr-1" />
+                                    <a href={`tel:${phone.replace(/[^+0-9]/g, '')}`} className="text-[#134E48]">
+                                      {phone}
+                                    </a>
+                                  </div>
+                                )}
+                                {passenger.note && <div className="text-xs text-[#64748B]">Ghi chú: {passenger.note}</div>}
+                              </div>
+
+                              {canMark && (
+                                <Space wrap>
+                                  {nextQuick && (
+                                    <Button
+                                      size="small"
+                                      type="primary"
+                                      disabled={busy}
+                                      onClick={() => handleMark(passenger, nextQuick)}
+                                    >
+                                      {nextQuick === 'BOARDED' ? 'Đã lên xe' : 'Đã về'}
+                                    </Button>
+                                  )}
+                                  {options.length > 1 && (
+                                    <Select
+                                      size="small"
+                                      value={passenger.status}
+                                      options={options}
+                                      disabled={busy}
+                                      style={{ minWidth: 150 }}
+                                      onChange={val => handleMark(passenger, val)}
+                                    />
+                                  )}
+                                </Space>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                key: 'lich-trinh',
+                label: 'Lịch trình',
+                children: (
+                  <TripProgress
+                    id={departureId}
+                    editable={!reportLocked && (phase === 'IN_PROGRESS' || phase === 'AWAITING_CLOSEOUT')}
+                  />
+                ),
+              },
+              {
+                key: 'su-co',
+                label: `Sự cố (${incidents.length})`,
+                children: (
+                  <div className="space-y-4">
+                    <div className="flex justify-end">
+                      <Button
+                        type="primary"
+                        icon={<PlusOutlined />}
+                        disabled={phase === 'COMPLETED' || phase === 'CANCELLED'}
+                        onClick={() => setIncidentModalOpen(true)}
+                      >
+                        Báo sự cố
+                      </Button>
+                    </div>
+                    <List
+                      dataSource={incidents}
+                      rowKey="id"
+                      locale={{
+                        emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có sự cố nào được ghi nhận." />,
+                      }}
+                      renderItem={item => {
+                        const sevMeta = INCIDENT_SEVERITY_LABELS[item.severity];
+                        const stMeta = INCIDENT_STATUS_LABELS[item.status];
+                        return (
+                          <List.Item>
+                            <div className="w-full space-y-1">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <Space wrap>
+                                  <strong>{item.title}</strong>
+                                  {sevMeta && <AdminStatus tone={sevMeta.tone}>{sevMeta.label}</AdminStatus>}
+                                  {stMeta && <AdminStatus tone={stMeta.tone}>{stMeta.label}</AdminStatus>}
+                                </Space>
+                                {item.createdAt && (
+                                  <Typography.Text type="secondary" className="text-xs">
+                                    {formatAdminDatetime(item.createdAt)}
+                                  </Typography.Text>
+                                )}
+                              </div>
+                              {item.description && <p className="mb-1 text-sm text-[#475569]">{item.description}</p>}
+                              {item.resolutionNote && (
+                                <Alert
+                                  type="success"
+                                  showIcon
+                                  message={`Hướng xử lý: ${item.resolutionNote}`}
+                                />
+                              )}
+                            </div>
+                          </List.Item>
+                        );
+                      }}
+                    />
+                  </div>
+                ),
+              },
+              {
+                key: 'bao-cao',
+                label: 'Báo cáo',
+                children: (
+                  <TripReportPanel
+                    id={departureId}
+                    report={report}
+                    manifest={manifest}
+                    isAdmin={false}
+                    onReport={setReport}
+                  />
+                ),
+              },
+            ]}
+          />
+        </Card>
+      )}
+
+      <Modal
+        title="Xác nhận xuất phát"
+        open={confirmOpen}
+        onCancel={() => setConfirmOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setConfirmOpen(false)}>Hủy</Button>,
+          <Button
+            key="save"
+            type="primary"
+            loading={busy}
+            disabled={(confirmLate || actualTime !== null) && (!actualTime || !confirmReason.trim())}
+            onClick={() => {
+              void runManifestAction(
+                () => departureManifest.confirm(departureId, actualTime?.format('YYYY-MM-DDTHH:mm:ss'), confirmReason.trim() || undefined),
+                'Đã xác nhận xuất phát.',
+              ).then(ok => {
+                if (ok) {
+                  setConfirmOpen(false);
+                  setActualTime(null);
+                  setConfirmReason('');
+                }
+              });
+            }}
+          >
+            Lưu
+          </Button>,
+        ]}
+      >
+        <Space direction="vertical" className="w-full">
+          <Typography.Text>
+            Xác nhận khi xe đã thực sự xuất phát.{confirmLate ? ' Nhập giờ thực tế và lý do cập nhật muộn.' : ''}
+          </Typography.Text>
+          <DatePicker
+            showTime
+            format="DD/MM/YYYY HH:mm"
+            placeholder="Giờ xuất phát thực tế"
+            value={actualTime}
+            onChange={setActualTime}
+            className="w-full"
+          />
+          {(confirmLate || actualTime) && (
+            <Input.TextArea
+              rows={3}
+              maxLength={500}
+              placeholder="Lý do xác nhận muộn"
+              value={confirmReason}
+              onChange={event => setConfirmReason(event.target.value)}
+            />
+          )}
+        </Space>
+      </Modal>
+
+      <Modal
+        title={noteModal ? `${ATTENDANCE_LABELS[noteModal.status].label} · ${noteModal.passenger.name}` : 'Ghi chú điểm danh'}
+        open={!!noteModal}
+        onCancel={() => setNoteModal(undefined)}
+        footer={[
+          <Button key="cancel" onClick={() => setNoteModal(undefined)}>Hủy</Button>,
+          <Button
+            key="save"
+            type="primary"
+            loading={busy}
+            disabled={!noteModal?.note.trim()}
+            onClick={() => {
+              if (!noteModal) return;
+              void runManifestAction(
+                () => departureManifest.mark(departureId, noteModal.passenger.customerId, noteModal.status, noteModal.note.trim()),
+                'Đã cập nhật điểm danh.',
+              ).then(ok => {
+                if (ok) setNoteModal(undefined);
+              });
+            }}
+          >
+            Lưu
+          </Button>,
+        ]}
+      >
+        <Input.TextArea
+          rows={3}
+          maxLength={500}
+          placeholder="Nhập lý do / ghi chú xử lý"
+          value={noteModal?.note ?? ''}
+          onChange={event => noteModal && setNoteModal({ ...noteModal, note: event.target.value })}
+        />
+      </Modal>
+
+      <Modal
+        title="Từ chối nhận chuyến"
+        open={declineOpen}
+        onCancel={() => setDeclineOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDeclineOpen(false)}>Hủy</Button>,
+          <Button
+            key="save"
+            type="primary"
+            danger
+            loading={busy}
+            disabled={!declineReason.trim()}
+            onClick={() => {
+              void runManifestAction(
+                () => departureManifest.declineGuide(departureId, declineReason.trim()),
+                'Đã gửi từ chối chuyến.',
+              ).then(ok => {
+                if (ok) {
+                  setDeclineOpen(false);
+                  navigate('/van-hanh-chuyen/chuyen');
+                }
+              });
+            }}
+          >
+            Lưu
+          </Button>,
+        ]}
+      >
+        <Input.TextArea
+          rows={3}
+          maxLength={500}
+          placeholder="Nhập lý do từ chối chuyến"
+          value={declineReason}
+          onChange={event => setDeclineReason(event.target.value)}
+        />
+      </Modal>
+
+      <Modal
+        title="Báo cáo sự cố trên chuyến đi"
+        open={incidentModalOpen}
+        onCancel={() => setIncidentModalOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setIncidentModalOpen(false)}>Hủy</Button>,
+          <Button key="save" type="primary" loading={busy} onClick={() => void handleCreateIncident()}>
+            Lưu
+          </Button>,
+        ]}
+      >
+        <Form form={incidentForm} layout="vertical" initialValues={{ severity: 'MEDIUM', category: 'Vận hành' }}>
+          <Form.Item name="severity" label="Mức độ" rules={[{ required: true, message: 'Chọn mức độ sự cố' }]}>
+            <Select
+              options={Object.entries(INCIDENT_SEVERITY_LABELS).map(([value, meta]) => ({
+                value,
+                label: meta.label,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item name="category" label="Phân loại">
+            <Select
+              options={[
+                { value: 'Vận hành', label: 'Vận hành / Phương tiện' },
+                { value: 'Y tế', label: 'Sức khỏe / Y tế' },
+                { value: 'Thời tiết', label: 'Thời tiết / Lịch trình' },
+                { value: 'Khách hàng', label: 'Hành khách' },
+                { value: 'Khác', label: 'Khác' },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="title" label="Tiêu đề sự cố" rules={[{ required: true, whitespace: true, message: 'Nhập tiêu đề sự cố' }]}>
+            <Input maxLength={200} placeholder="Ví dụ: Xe gặp sự cố lốp trên cao tốc" />
+          </Form.Item>
+          <Form.Item name="description" label="Mô tả chi tiết">
+            <Input.TextArea rows={3} maxLength={1000} placeholder="Mô tả tình huống, vị trí hiện tại và hỗ trợ cần thiết..." />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </section>
+  );
+}

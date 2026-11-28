@@ -2,7 +2,7 @@ import AdminResult from '@/pages/Admin/AdminResult';
 import AuthorizationPage from '@/pages/Admin/AuthorizationPage';
 import LegacyItinerary from '@/pages/Admin/LegacyItinerary';
 import { lazy, Suspense } from 'react';
-import { Route, createBrowserRouter, RouterProvider, Routes } from 'react-router-dom';
+import { Route, createBrowserRouter, RouterProvider, Routes, Navigate } from 'react-router-dom';
 import MainLayout from '@layouts/MainLayout';
 import Home from '@pages/Home/page';
 const About = lazy(() => import('@pages/About'));
@@ -13,7 +13,7 @@ const RegisterPage = lazy(() => import('@/pages/Auth/RegisterPage'));
 const AuthLayout = lazy(() => import('@/components/Auth/AuthLayout'));
 const Tours = lazy(() => import('@/pages/Tours/page'));
 import RouteGuard from './RouteGuard';
-import { ADMIN_ACCESS, OPERATIONS_ACCESS } from '@/config/access';
+import { ADMIN_ACCESS, GUIDE_PORTAL_ACCESS, GUIDES_READ, OPERATIONS_ACCESS } from '@/config/access';
 import PermissionGate from './PermissionGate';
 import { ALL_PERMISSIONS as P } from '@/config/permissions';
 const LayoutAdmin = lazy(() => import('../pages/Admin/LayoutAdmin'));
@@ -43,6 +43,13 @@ const LegalPage = lazy(() => import('@/pages/Legal/LegalPage'));
 
 const AdminTheme = lazy(() => import('@/pages/Admin/AdminTheme'));
 const TourWorkspace = lazy(() => import('@/pages/Admin/TourWorkspace'));
+const GuideManagementPage = lazy(() => import('@/pages/Admin/GuideManagementPage'));
+const GuideLayout = lazy(() => import('@/pages/Guide/GuideLayout'));
+const GuideTripsPage = lazy(() => import('@/pages/Guide/GuideTripsPage'));
+const GuideTripDetailPage = lazy(() => import('@/pages/Guide/GuideTripDetailPage'));
+const GuideQrScannerPage = lazy(() => import('@/pages/Guide/GuideQrScannerPage'));
+const GuideNotificationsPage = lazy(() => import('@/pages/Guide/GuideNotificationsPage'));
+const GuideProfilePage = lazy(() => import('@/pages/Guide/GuideProfilePage'));
 
 function RouteContent() {
   return (
@@ -51,8 +58,17 @@ function RouteContent() {
         <AiConversationProvider>
         <Suspense fallback={<div role="status" style={{ padding: 32 }}>Đang tải trang…</div>}>
         <Routes>
-          <Route element={<RouteGuard isPrivate />}>
-            <Route path="/van-hanh-chuyen" element={<AssignedDepartures />} />
+          <Route element={<RouteGuard isPrivate requiredPermission={GUIDE_PORTAL_ACCESS} showForbiddenPage />}>
+            <Route path="/van-hanh-chuyen" element={<AdminTheme><GuideLayout /></AdminTheme>}>
+              <Route index element={<Navigate to="/van-hanh-chuyen/chuyen" replace />} />
+              <Route path="chuyen" element={<GuideTripsPage />} />
+              <Route path="chuyen/:departureId" element={<GuideTripDetailPage />} />
+              <Route path="quet-qr/:departureId" element={<GuideQrScannerPage />} />
+              <Route path="thong-bao" element={<GuideNotificationsPage />} />
+              <Route path="ho-so" element={<GuideProfilePage />} />
+              <Route path="cu" element={<AssignedDepartures />} />
+              <Route path="*" element={<Navigate to="/van-hanh-chuyen/chuyen" replace />} />
+            </Route>
           </Route>
           <Route element={<MainLayout />}>
             <Route index element={<Home />} />
@@ -102,6 +118,8 @@ function RouteContent() {
               </Route>
               <Route path="itinerary" element={<PermissionGate permission={P.ITINERARIES.GET_BY_TOUR}><LegacyItinerary /></PermissionGate>} />
               <Route path="departures" element={<PermissionGate permission={P.TOUR_DEPARTURES.GET_LIST}><ManagerTourDeparture /></PermissionGate>} />
+              <Route path="guides" element={<PermissionGate permission={GUIDES_READ}><GuideManagementPage /></PermissionGate>} />
+              <Route path="guides/*" element={<PermissionGate permission={GUIDES_READ}><GuideManagementPage /></PermissionGate>} />
               <Route path="authorization" element={<PermissionGate permission={{ anyOf: [P.ROLES.GET_LIST.code, P.PERMISSIONS.GET_LIST.code] }}><AuthorizationPage /></PermissionGate>} />
               <Route path="inbox" element={<PermissionGate permission={OPERATIONS_ACCESS}><OperationsPage /></PermissionGate>} />
               <Route path="audit" element={<PermissionGate permission={OPERATIONS_ACCESS}><OperationsPage /></PermissionGate>} />
