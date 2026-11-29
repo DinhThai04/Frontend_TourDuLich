@@ -1,24 +1,22 @@
 import { useEffect, useState } from 'react';
 import {
   Alert,
+  Avatar,
   Button,
-  Card,
   DatePicker,
-  Descriptions,
   Empty,
   Form,
   Input,
-  List,
   Modal,
   Popconfirm,
   Select,
   Spin,
-  Typography,
+  Tag,
   message,
 } from 'antd';
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { Award, CalendarOff, Globe, Phone, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import type { Dayjs } from 'dayjs';
-import { AdminStatus } from '@/components/Admin/Shared/AdminStatus';
+import { GuideStatusPill } from '@/components/Guide/GuideStatusPill';
 import { formatAdminDatetime } from '@/components/Admin/Shared/adminDate';
 import { GUIDE_AVAILABILITY_LABELS, LICENSE_TYPE_LABELS } from '@/constants/hdvLabels';
 import { useApiQuery } from '@/hooks';
@@ -46,22 +44,29 @@ export default function GuideProfilePage() {
     return response.result ?? [];
   });
 
-  useEffect(() => {
-    if (!profileQuery.data) return;
-    let parsedLanguages = profileQuery.data.languages ?? [];
-    if (!parsedLanguages.length && profileQuery.data.languagesJson) {
+  const parsedLanguages = (() => {
+    const p = profileQuery.data;
+    if (!p) return [];
+    if (Array.isArray(p.languages) && p.languages.length) return p.languages;
+    if (p.languagesJson) {
       try {
-        const parsed = JSON.parse(profileQuery.data.languagesJson);
-        if (Array.isArray(parsed)) parsedLanguages = parsed.map(String);
+        const parsed = JSON.parse(p.languagesJson);
+        if (Array.isArray(parsed)) return parsed.map(String);
       } catch {
         // Bỏ qua chuỗi JSON không hợp lệ
       }
     }
+    return [];
+  })();
+
+  useEffect(() => {
+    if (!profileQuery.data) return;
     profileForm.setFieldsValue({
       publicPhone: profileQuery.data.publicPhone ?? '',
       avatarUrl: profileQuery.data.avatarUrl ?? '',
       languages: parsedLanguages,
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileQuery.data, profileForm]);
 
   const handleSaveProfile = async (values: { publicPhone: string; avatarUrl: string; languages: string[] }) => {
@@ -118,64 +123,134 @@ export default function GuideProfilePage() {
 
   const profile = profileQuery.data;
   const statusMeta = profile?.availabilityStatus ? GUIDE_AVAILABILITY_LABELS[profile.availabilityStatus] : undefined;
+  const fullName = profile?.fullName || profile?.name || 'Hướng dẫn viên';
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-5">
       <div>
-        <Typography.Title level={3} className="!mb-0 !text-[#134E48]">
-          Hồ sơ Hướng dẫn viên
-        </Typography.Title>
-        <Typography.Text type="secondary">
-          Xem thông tin thẻ hành nghề, cập nhật liên hệ công khai và quản lý lịch nghỉ phép.
-        </Typography.Text>
+        <h1 className="m-0 text-2xl font-bold tracking-tight text-[#103D36]">Hồ sơ Hướng dẫn viên</h1>
+        <p className="mb-0 mt-1 text-sm text-[#526477]">
+          Quản lý thông tin thẻ hành nghề, liên hệ hiển thị cho khách và lịch nghỉ phép.
+        </p>
       </div>
 
       {profileQuery.error && <Alert showIcon type="error" message={profileQuery.error} />}
       {profileQuery.loading && !profile && (
-        <Card><Spin /></Card>
+        <div className="gc-card py-14 text-center"><Spin /></div>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-        <div className="min-w-0 space-y-4">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+        {/* Left: Identity & Availability Card */}
+        {profile && (
+          <aside className="gc-card overflow-hidden lg:sticky lg:top-[84px]">
+            <div className="gc-cover-fallback px-5 py-6 text-center">
+              <Avatar
+                size={72}
+                src={profile.avatarUrl || undefined}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  color: '#103D36',
+                  fontSize: 28,
+                  fontWeight: 700,
+                  border: '3px solid rgba(255,255,255,0.6)',
+                }}
+              >
+                {fullName.trim().charAt(0).toUpperCase()}
+              </Avatar>
+              <h2 className="m-0 mt-3 text-lg font-bold text-white break-words">{fullName}</h2>
+              <div className="gc-num mt-1 text-xs font-medium text-[#C3E3DA]">
+                {profile.guideCode || `HDV #${profile.id}`}
+              </div>
+              {statusMeta && (
+                <div className="mt-3">
+                  <GuideStatusPill tone={statusMeta.tone}>{statusMeta.label}</GuideStatusPill>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-3 p-5 text-sm">
+              <div className="flex items-center justify-between gap-2 border-b border-[#EEF3F1] pb-2.5">
+                <span className="inline-flex items-center gap-1.5 text-xs text-[#64748B]">
+                  <Phone size={13} className="text-[#167D70]" aria-hidden="true" />
+                  SĐT công khai
+                </span>
+                <strong className="gc-num text-xs text-[#172B36]">{profile.publicPhone || 'Chưa cập nhật'}</strong>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-b border-[#EEF3F1] pb-2.5">
+                <span className="inline-flex items-center gap-1.5 text-xs text-[#64748B]">
+                  <Award size={13} className="text-[#167D70]" aria-hidden="true" />
+                  Hạng thẻ
+                </span>
+                <strong className="text-xs text-[#172B36]">
+                  {profile.licenseType ? LICENSE_TYPE_LABELS[profile.licenseType] : '—'}
+                </strong>
+              </div>
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 text-xs text-[#64748B]">
+                  <Globe size={13} className="text-[#167D70]" aria-hidden="true" />
+                  Ngoại ngữ
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {parsedLanguages.length ? (
+                    parsedLanguages.map(lang => <Tag key={lang} className="mr-0">{lang}</Tag>)
+                  ) : (
+                    <span className="text-xs text-[#64748B]">Chưa cập nhật</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </aside>
+        )}
+
+        {/* Right: Grouped License Details, Editable Contact, Unavailability */}
+        <div className="min-w-0 space-y-5">
           {profile && (
             <>
-              <Card title="Thông tin thẻ hành nghề (chỉ đọc)">
-                <Descriptions
-                  bordered
-                  size="small"
-                  column={1}
-                  labelStyle={{ width: 170, whiteSpace: 'nowrap', fontWeight: 500 }}
-                  contentStyle={{ wordBreak: 'normal' }}
-                >
-                  <Descriptions.Item label="Mã HDV">{profile.guideCode || `#${profile.id}`}</Descriptions.Item>
-                  <Descriptions.Item label="Họ và tên">{profile.fullName || profile.name || '—'}</Descriptions.Item>
-                  <Descriptions.Item label="Số thẻ HDV">{profile.licenseNo || '—'}</Descriptions.Item>
-                  <Descriptions.Item label="Loại thẻ">
-                    {profile.licenseType ? LICENSE_TYPE_LABELS[profile.licenseType] : '—'}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="Hạn thẻ">
-                    {profile.licenseExpiry ? formatAdminDatetime(profile.licenseExpiry) : '—'}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="Trạng thái sẵn sàng">
-                    {statusMeta ? <AdminStatus tone={statusMeta.tone}>{statusMeta.label}</AdminStatus> : '—'}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="Chuyên tuyến">
-                    {profile.specialties || '—'}
-                  </Descriptions.Item>
-                </Descriptions>
-              </Card>
+              <div className="gc-card p-5 space-y-4">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck size={18} className="text-[#167D70]" aria-hidden="true" />
+                  <h3 className="m-0 text-base font-bold text-[#103D36]">
+                    Thông tin thẻ hành nghề (chỉ đọc)
+                  </h3>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-[#E2EAE7] bg-[#FAF9F6] px-4 py-3">
+                    <div className="text-xs text-[#64748B]">Số thẻ hướng dẫn viên</div>
+                    <div className="gc-num mt-0.5 text-sm font-semibold text-[#172B36]">{profile.licenseNo || '—'}</div>
+                  </div>
+                  <div className="rounded-xl border border-[#E2EAE7] bg-[#FAF9F6] px-4 py-3">
+                    <div className="text-xs text-[#64748B]">Loại thẻ</div>
+                    <div className="mt-0.5 text-sm font-semibold text-[#172B36]">
+                      {profile.licenseType ? LICENSE_TYPE_LABELS[profile.licenseType] : '—'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#E2EAE7] bg-[#FAF9F6] px-4 py-3">
+                    <div className="text-xs text-[#64748B]">Ngày hết hạn thẻ</div>
+                    <div className="gc-num mt-0.5 text-sm font-semibold text-[#172B36]">
+                      {profile.licenseExpiry ? formatAdminDatetime(profile.licenseExpiry) : '—'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#E2EAE7] bg-[#FAF9F6] px-4 py-3">
+                    <div className="text-xs text-[#64748B]">Chuyên tuyến</div>
+                    <div className="mt-0.5 text-sm font-semibold text-[#172B36] break-words">
+                      {profile.specialties || '—'}
+                    </div>
+                  </div>
+                </div>
+              </div>
 
-              <Card title="Thông tin cá nhân có thể cập nhật">
+              <div className="gc-card p-5 space-y-4">
+                <h3 className="m-0 text-base font-bold text-[#103D36]">Thông tin cá nhân có thể cập nhật</h3>
                 <Form form={profileForm} layout="vertical" onFinish={values => void handleSaveProfile(values)}>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Form.Item name="publicPhone" label="Số điện thoại công khai">
+                    <Form.Item name="publicPhone" label="Số điện thoại công khai (hiển thị cho khách trước 24h)">
                       <Input maxLength={20} placeholder="Ví dụ: 0901234567" />
                     </Form.Item>
                     <Form.Item name="avatarUrl" label="Đường dẫn ảnh đại diện">
                       <Input maxLength={500} placeholder="https://..." />
                     </Form.Item>
                   </div>
-                  <Form.Item name="languages" label="Ngoại ngữ">
+                  <Form.Item name="languages" label="Ngoại ngữ sử dụng">
                     <Select
                       mode="tags"
                       placeholder="Chọn hoặc nhập ngoại ngữ"
@@ -188,51 +263,54 @@ export default function GuideProfilePage() {
                     </Button>
                   </div>
                 </Form>
-              </Card>
+              </div>
             </>
           )}
-        </div>
 
-        <Card
-          title="Lịch nghỉ phép / Không sẵn sàng"
-          extra={
-            <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => setUnavailModalOpen(true)}>
-              Đăng ký lịch nghỉ
-            </Button>
-          }
-        >
-          {unavailQuery.error && <Alert showIcon type="error" message={unavailQuery.error} className="mb-3" />}
-          <List
-            loading={unavailQuery.loading}
-            dataSource={unavailQuery.data ?? []}
-            rowKey="id"
-            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có lịch nghỉ nào." /> }}
-            renderItem={item => (
-              <List.Item
-                actions={[
-                  <Popconfirm
-                    key="delete"
-                    title="Hủy lịch nghỉ này?"
-                    okText="Xác nhận"
-                    cancelText="Hủy"
-                    onConfirm={() => void handleDeleteUnavailability(item.id)}
-                  >
-                    <Button type="text" danger size="small" icon={<DeleteOutlined />}>
-                      Hủy
-                    </Button>
-                  </Popconfirm>,
-                ]}
-              >
-                <div className="min-w-0">
-                  <div className="font-medium text-[#134E48]">
-                    {formatAdminDatetime(item.startAt)} → {formatAdminDatetime(item.endAt)}
-                  </div>
-                  {item.reason && <div className="text-xs text-[#64748B] break-words">{item.reason}</div>}
-                </div>
-              </List.Item>
+          {/* Unavailability / Leave Schedule */}
+          <div className="gc-card p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CalendarOff size={18} className="text-[#167D70]" aria-hidden="true" />
+                <h3 className="m-0 text-base font-bold text-[#103D36]">Lịch nghỉ phép / Không sẵn sàng</h3>
+              </div>
+              <Button type="primary" size="small" icon={<Plus size={14} />} onClick={() => setUnavailModalOpen(true)}>
+                Đăng ký lịch nghỉ
+              </Button>
+            </div>
+
+            {unavailQuery.error && <Alert showIcon type="error" message={unavailQuery.error} />}
+
+            {unavailQuery.loading ? (
+              <div className="py-6 text-center"><Spin /></div>
+            ) : (unavailQuery.data ?? []).length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có lịch nghỉ nào được đăng ký." />
+            ) : (
+              <ul className="m-0 list-none divide-y divide-[#EEF3F1] p-0">
+                {(unavailQuery.data ?? []).map(item => (
+                  <li key={item.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                    <div className="min-w-0">
+                      <div className="gc-num text-sm font-semibold text-[#103D36]">
+                        {formatAdminDatetime(item.startAt)} → {formatAdminDatetime(item.endAt)}
+                      </div>
+                      {item.reason && <div className="mt-0.5 text-xs text-[#526477] break-words">{item.reason}</div>}
+                    </div>
+                    <Popconfirm
+                      title="Hủy lịch nghỉ này?"
+                      okText="Xác nhận"
+                      cancelText="Hủy"
+                      onConfirm={() => void handleDeleteUnavailability(item.id)}
+                    >
+                      <Button type="text" danger size="small" icon={<Trash2 size={14} />}>
+                        Hủy
+                      </Button>
+                    </Popconfirm>
+                  </li>
+                ))}
+              </ul>
             )}
-          />
-        </Card>
+          </div>
+        </div>
       </div>
 
       <Modal

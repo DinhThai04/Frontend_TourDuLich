@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { Alert, Button, Card, Checkbox, Empty, Input, Space, Tag, Typography, message } from 'antd';
-import { ArrowLeftOutlined, CameraOutlined, CheckOutlined, QrcodeOutlined } from '@ant-design/icons';
-import { AdminStatus } from '@/components/Admin/Shared/AdminStatus';
+import { Link, useParams } from 'react-router-dom';
+import { Alert, Button, Checkbox, Empty, Input, Space, message } from 'antd';
+import { ArrowLeft, Camera, CameraOff, Check, MapPin, QrCode, Users } from 'lucide-react';
+import { GuideStatusPill } from '@/components/Guide/GuideStatusPill';
 import { ATTENDANCE_LABELS, QR_ERROR_MESSAGES } from '@/constants/hdvLabels';
 import { departureManifest, type QrResolveResult } from '@/services/departureManifest';
 import { errorMessage } from '@/utils/errors';
@@ -14,7 +14,6 @@ interface BarcodeDetectorLike {
 export default function GuideQrScannerPage() {
   const { departureId: rawId } = useParams();
   const departureId = Number(rawId);
-  const navigate = useNavigate();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -136,76 +135,122 @@ export default function GuideQrScannerPage() {
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(`/van-hanh-chuyen/chuyen/${departureId}?tab=diem-danh`)}>
-          Quay lại điểm danh
-        </Button>
-        <Typography.Text type="secondary">Lịch khởi hành #{departureId}</Typography.Text>
+        <div>
+          <Link
+            to={`/van-hanh-chuyen/chuyen/${departureId}?tab=diem-danh`}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#167D70] no-underline hover:underline"
+          >
+            <ArrowLeft size={13} aria-hidden="true" />
+            Quay lại điểm danh chuyến #{departureId}
+          </Link>
+          <h1 className="m-0 mt-0.5 text-xl font-bold text-[#103D36] lg:text-2xl">
+            Quét mã QR điểm danh nhanh
+          </h1>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-        <Card title={<Space><QrcodeOutlined />Quét mã QR vé điện tử</Space>}>
-          <div className="space-y-4">
-            <Space wrap>
-              {!cameraActive ? (
-                <Button type="primary" icon={<CameraOutlined />} onClick={() => void startCamera()}>
-                  Bật camera quét QR
-                </Button>
-              ) : (
-                <Button onClick={stopCamera}>Tắt camera</Button>
-              )}
-            </Space>
+        {/* Left: Scanner Frame + Manual Fallback */}
+        <div className="gc-card p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold text-[#103D36]">
+              <QrCode size={18} className="text-[#167D70]" aria-hidden="true" />
+              <span>Quét vé điện tử SGU Tour</span>
+            </div>
+            {!cameraActive ? (
+              <Button type="primary" size="small" icon={<Camera size={14} />} onClick={() => void startCamera()}>
+                Bật camera
+              </Button>
+            ) : (
+              <Button size="small" icon={<CameraOff size={14} />} onClick={stopCamera}>
+                Tắt camera
+              </Button>
+            )}
+          </div>
 
-            {cameraError && <Alert showIcon type="warning" message={cameraError} />}
-
-            {cameraActive && (
-              <div className="overflow-hidden rounded-xl border border-[#DDE9E6] bg-black">
-                <video ref={videoRef} playsInline muted className="max-h-72 w-full object-cover" />
+          <div className="gc-qr-frame">
+            <span className="gc-qr-corner tl" aria-hidden="true" />
+            <span className="gc-qr-corner tr" aria-hidden="true" />
+            <span className="gc-qr-corner bl" aria-hidden="true" />
+            <span className="gc-qr-corner br" aria-hidden="true" />
+            {cameraActive ? (
+              <video ref={videoRef} playsInline muted className="max-h-72 w-full object-cover" />
+            ) : (
+              <div className="px-6 py-10 text-center text-[#E7F5F1]">
+                <QrCode size={40} className="mx-auto text-[#60C9B4]" aria-hidden="true" />
+                <div className="mt-3 text-sm font-semibold">Camera đang tắt</div>
+                <div className="mt-1 text-xs text-[#C3E3DA]">
+                  Nhấn &ldquo;Bật camera&rdquo; để quét mã QR trên vé khách hoặc nhập mã thủ công bên dưới.
+                </div>
               </div>
             )}
-
-            <div className="rounded-xl border border-[#DDE9E6] bg-[#F8FAFA] p-4">
-              <Typography.Text strong className="mb-2 block">
-                Nhập mã QR thủ công (dự phòng khi không dùng camera)
-              </Typography.Text>
-              <Space.Compact className="w-full">
-                <Input
-                  placeholder="Dán chuỗi mã QR (SGU1....)"
-                  value={manualToken}
-                  onChange={event => setManualToken(event.target.value)}
-                  onPressEnter={() => void resolveToken(manualToken, 'MANUAL')}
-                />
-                <Button
-                  type="primary"
-                  loading={resolving}
-                  disabled={!manualToken.trim()}
-                  onClick={() => void resolveToken(manualToken, 'MANUAL')}
-                >
-                  Kiểm tra vé
-                </Button>
-              </Space.Compact>
-            </div>
-
-            {resolveError && <Alert showIcon type="error" message={resolveError} />}
           </div>
-        </Card>
 
-        <Card title={resolved ? `Đơn đặt chỗ #${resolved.bookingId}` : 'Danh sách hành khách theo vé'}>
+          {cameraError && <Alert showIcon type="warning" message={cameraError} />}
+
+          <div className="rounded-xl border border-[#E2EAE7] bg-[#FAF9F6] p-4 space-y-2">
+            <div className="text-xs font-semibold uppercase tracking-wide text-[#526477]">
+              Nhập mã QR thủ công (dự phòng)
+            </div>
+            <Space.Compact className="w-full">
+              <Input
+                placeholder="Dán chuỗi mã QR (SGU1....)"
+                value={manualToken}
+                onChange={event => setManualToken(event.target.value)}
+                onPressEnter={() => void resolveToken(manualToken, 'MANUAL')}
+              />
+              <Button
+                type="primary"
+                loading={resolving}
+                disabled={!manualToken.trim()}
+                onClick={() => void resolveToken(manualToken, 'MANUAL')}
+              >
+                Kiểm tra vé
+              </Button>
+            </Space.Compact>
+          </div>
+
+          {resolveError && <Alert showIcon type="error" message={resolveError} />}
+        </div>
+
+        {/* Right: Resolved Booking & Batch Check-In */}
+        <div className="gc-card p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold text-[#103D36]">
+              <Users size={18} className="text-[#167D70]" aria-hidden="true" />
+              <span>{resolved ? `Đơn đặt chỗ #${resolved.bookingId}` : 'Danh sách hành khách theo vé'}</span>
+            </div>
+            {resolved && (
+              <GuideStatusPill tone="info">{resolved.passengers.length} hành khách</GuideStatusPill>
+            )}
+          </div>
+
           {!resolved ? (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description="Quét hoặc nhập mã QR để xem danh sách hành khách cần xác nhận lên xe."
-            />
+            <div className="py-10">
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="Quét hoặc nhập mã QR để xem danh sách hành khách cần xác nhận lên xe."
+              />
+            </div>
           ) : (
-            <div className="space-y-3">
-              {(resolved.contactName || resolved.contactPhone) && (
-                <Typography.Text type="secondary" className="block">
-                  Người liên hệ: {[resolved.contactName, resolved.contactPhone].filter(Boolean).join(' · ')}
-                </Typography.Text>
-              )}
-              {resolved.pickupName && (
-                <Typography.Text type="secondary" className="block">
-                  Điểm đón: {resolved.pickupName}
-                </Typography.Text>
+            <div className="space-y-4">
+              {(resolved.contactName || resolved.contactPhone || resolved.pickupName) && (
+                <div className="rounded-xl border border-[#E2EAE7] bg-[#FAF9F6] p-3.5 text-xs text-[#526477] space-y-1">
+                  {(resolved.contactName || resolved.contactPhone) && (
+                    <div>
+                      Người liên hệ:{' '}
+                      <strong className="text-[#172B36]">
+                        {[resolved.contactName, resolved.contactPhone].filter(Boolean).join(' · ')}
+                      </strong>
+                    </div>
+                  )}
+                  {resolved.pickupName && (
+                    <div className="flex items-center gap-1.5">
+                      <MapPin size={13} className="text-[#167D70]" aria-hidden="true" />
+                      <span>Điểm đón: {resolved.pickupName}</span>
+                    </div>
+                  )}
+                </div>
               )}
 
               <Checkbox.Group
@@ -216,24 +261,24 @@ export default function GuideQrScannerPage() {
                 {resolved.passengers.map(passenger => {
                   const meta = ATTENDANCE_LABELS[passenger.status];
                   return (
-                    <div key={passenger.customerId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#DDE9E6] px-3 py-2">
+                    <div
+                      key={passenger.customerId}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2EAE7] bg-white px-3.5 py-2.5"
+                    >
                       <Checkbox value={passenger.customerId}>
-                        <strong>{passenger.name}</strong>
+                        <span className="font-semibold text-[#172B36]">{passenger.name}</span>
                       </Checkbox>
-                      <Space wrap>
-                        <Tag>#{passenger.bookingId}</Tag>
-                        <AdminStatus tone={meta.tone}>{meta.label}</AdminStatus>
-                      </Space>
+                      <GuideStatusPill tone={meta.tone}>{meta.label}</GuideStatusPill>
                     </div>
                   );
                 })}
               </Checkbox.Group>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 border-t border-[#E2EAE7] pt-3">
                 <Button onClick={() => setResolved(null)}>Hủy</Button>
                 <Button
                   type="primary"
-                  icon={<CheckOutlined />}
+                  icon={<Check size={15} />}
                   loading={submitting}
                   disabled={!selectedIds.length}
                   onClick={() => void handleBatchCheckIn()}
@@ -243,7 +288,7 @@ export default function GuideQrScannerPage() {
               </div>
             </div>
           )}
-        </Card>
+        </div>
       </div>
     </section>
   );

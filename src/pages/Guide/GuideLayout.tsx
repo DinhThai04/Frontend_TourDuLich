@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Avatar, Badge, Button, Typography } from 'antd';
-import { BellOutlined, CompassOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons';
+import { Avatar, Dropdown, type MenuProps } from 'antd';
+import { Bell, ChevronDown, Compass, LogOut, User } from 'lucide-react';
+import brandIcon from '@/assets/branding/sgu-tour-icon.svg';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { logoutUser } from '@/store/slices/authSlice';
 import { notificationServices } from '@/services/notificationServices';
+import './guide-companion.css';
 
 const POLL_INTERVAL_MS = 45_000;
 
@@ -50,100 +52,147 @@ export default function GuideLayout() {
     };
   }, [loadUnreadCount]);
 
-  const navItems = [
-    { to: '/van-hanh-chuyen/chuyen', label: 'Chuyến đi', icon: <CompassOutlined /> },
-    {
-      to: '/van-hanh-chuyen/thong-bao',
-      label: 'Thông báo',
-      icon: (
-        <Badge count={unreadCount} size="small" color="#176258" offset={[4, -2]}>
-          <BellOutlined />
-        </Badge>
-      ),
-    },
-    { to: '/van-hanh-chuyen/ho-so', label: 'Hồ sơ', icon: <UserOutlined /> },
-  ];
-
   const handleLogout = async () => {
     await dispatch(logoutUser());
     navigate('/login', { replace: true });
   };
 
   const displayName = user?.username || 'Hướng dẫn viên';
+  const initials = displayName.trim().charAt(0).toUpperCase();
+
+  const accountMenu: MenuProps['items'] = [
+    {
+      key: 'profile',
+      label: 'Hồ sơ của tôi',
+      icon: <User size={15} />,
+      onClick: () => navigate('/van-hanh-chuyen/ho-so'),
+    },
+    {
+      key: 'notifications',
+      label: unreadCount > 0 ? `Thông báo (${unreadCount})` : 'Thông báo',
+      icon: <Bell size={15} />,
+      onClick: () => navigate('/van-hanh-chuyen/thong-bao'),
+    },
+    { type: 'divider' },
+    {
+      key: 'logout',
+      label: 'Đăng xuất',
+      icon: <LogOut size={15} />,
+      danger: true,
+      onClick: () => void handleLogout(),
+    },
+  ];
+
+  const desktopNav = [
+    { to: '/van-hanh-chuyen/chuyen', label: 'Chuyến của tôi', icon: Compass, badge: 0 },
+    { to: '/van-hanh-chuyen/thong-bao', label: 'Thông báo', icon: Bell, badge: unreadCount },
+    { to: '/van-hanh-chuyen/ho-so', label: 'Hồ sơ', icon: User, badge: 0 },
+  ];
+
+  const mobileNav = [
+    { to: '/van-hanh-chuyen/chuyen', label: 'Chuyến đi', icon: Compass, badge: 0 },
+    { to: '/van-hanh-chuyen/thong-bao', label: 'Thông báo', icon: Bell, badge: unreadCount },
+    { to: '/van-hanh-chuyen/ho-so', label: 'Hồ sơ', icon: User, badge: 0 },
+  ];
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#F3F8F7] pb-20 lg:pb-10">
-      <header className="sticky top-0 z-20 border-b border-[#DDE9E6] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-3 lg:px-6">
-          <div className="flex min-w-0 items-center gap-6">
-            <Link
-              to="/van-hanh-chuyen/chuyen"
-              className="flex min-w-0 items-center gap-2.5 text-base font-bold text-[#134E48] no-underline"
-            >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1F7A6E] text-xs font-bold text-white">
-                HDV
+    <div className="guide-companion pb-24 lg:pb-12">
+      <header className="gc-header">
+        <div className="mx-auto flex h-[56px] max-w-[1320px] items-center justify-between gap-3 px-4 lg:h-[68px] lg:px-6">
+          {/* Left: Brand + Companion Badge */}
+          <Link
+            to="/van-hanh-chuyen/chuyen"
+            className="flex min-w-0 items-center gap-2.5 no-underline"
+          >
+            <img src={brandIcon} alt="" className="h-8 w-8 shrink-0 rounded-lg" />
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate text-[15px] font-bold tracking-tight text-[#103D36] lg:text-base">
+                SGU Tour
               </span>
-              <span className="truncate">SGU Tour · Cổng Hướng dẫn viên</span>
-            </Link>
+              <span className="hidden rounded-full border border-[#C3E3DA] bg-[#E7F5F1] px-2.5 py-0.5 text-[11px] font-semibold text-[#104E49] sm:inline-block">
+                Guide Companion
+              </span>
+            </div>
+          </Link>
 
-            <nav aria-label="Điều hướng hướng dẫn viên" className="hidden items-center gap-1.5 lg:flex">
-              {navItems.map(item => (
+          {/* Center: Desktop Primary Navigation */}
+          <nav aria-label="Điều hướng hướng dẫn viên" className="hidden items-center gap-1.5 lg:flex">
+            {desktopNav.map(item => {
+              const Icon = item.icon;
+              return (
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  className={({ isActive }) =>
-                    `inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium no-underline transition ${
-                      isActive
-                        ? 'border-[#BFDCD6] bg-[#E6F4F1] text-[#134E48]'
-                        : 'border-transparent text-[#475569] hover:bg-[#F3F8F7] hover:text-[#134E48]'
-                    }`
-                  }
+                  className={({ isActive }) => `gc-nav-pill ${isActive ? 'is-active' : ''}`}
                 >
-                  {item.icon}
+                  <Icon size={16} aria-hidden="true" />
                   <span>{item.label}</span>
+                  {item.badge > 0 && (
+                    <span className="gc-num ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#167D70] px-1.5 text-[11px] font-semibold text-white">
+                      {item.badge > 99 ? '99+' : item.badge}
+                    </span>
+                  )}
                 </NavLink>
-              ))}
-            </nav>
-          </div>
+              );
+            })}
+          </nav>
 
-          <div className="flex shrink-0 items-center gap-2.5">
-            <div className="hidden items-center gap-2 rounded-full border border-[#DDE9E6] bg-[#F8FAFA] py-1 pl-1.5 pr-3 sm:flex">
-              <Avatar size={26} style={{ backgroundColor: '#1F7A6E', color: '#FFFFFF', fontSize: 12, fontWeight: 700 }}>
-                {displayName.trim().charAt(0).toUpperCase()}
+          {/* Right: Account Dropdown */}
+          <Dropdown menu={{ items: accountMenu }} placement="bottomRight" trigger={['click']}>
+            <button
+              type="button"
+              aria-label="Mở menu tài khoản hướng dẫn viên"
+              className="flex shrink-0 cursor-pointer items-center gap-2 rounded-full border border-[#E2EAE7] bg-[#FAF9F6] py-1 pl-1.5 pr-2.5 transition hover:border-[#C9DAD4] hover:bg-white"
+            >
+              <Avatar
+                size={30}
+                src={user?.avatar || undefined}
+                style={{ backgroundColor: '#167D70', color: '#FFFFFF', fontSize: 13, fontWeight: 700 }}
+              >
+                {initials}
               </Avatar>
-              <Typography.Text className="max-w-[160px] truncate text-sm font-medium text-[#1F2937]">
+              <span className="hidden max-w-[140px] truncate text-sm font-medium text-[#172B36] sm:inline">
                 {displayName}
-              </Typography.Text>
-            </div>
-            <Button size="small" icon={<LogoutOutlined />} onClick={() => void handleLogout()}>
-              <span className="hidden sm:inline">Đăng xuất</span>
-            </Button>
-          </div>
+              </span>
+              <ChevronDown size={14} className="text-[#64748B]" aria-hidden="true" />
+            </button>
+          </Dropdown>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1200px] px-4 py-5 lg:px-6 lg:py-6">
+      <main className="mx-auto max-w-[1320px] px-4 py-5 lg:px-6 lg:py-7">
         <Outlet context={{ refreshUnreadCount: loadUnreadCount }} />
       </main>
 
+      {/* Mobile Safe-Area Bottom Navigation */}
       <nav
         aria-label="Điều hướng di động hướng dẫn viên"
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t border-[#DDE9E6] bg-white lg:hidden"
+        className="gc-bottom-nav grid grid-cols-3 lg:hidden"
       >
-        {navItems.map(item => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) =>
-              `flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-medium no-underline ${
-                isActive ? 'bg-[#E6F4F1] text-[#134E48]' : 'text-[#475569]'
-              }`
-            }
-          >
-            <span className="text-base">{item.icon}</span>
-            <span>{item.label}</span>
-          </NavLink>
-        ))}
+        {mobileNav.map(item => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) =>
+                `relative flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-medium no-underline transition ${
+                  isActive ? 'bg-[#E7F5F1] text-[#103D36] font-semibold' : 'text-[#526477]'
+                }`
+              }
+            >
+              <span className="relative inline-flex">
+                <Icon size={18} aria-hidden="true" />
+                {item.badge > 0 && (
+                  <span className="gc-num absolute -right-2.5 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#167D70] px-1 text-[10px] font-bold text-white">
+                    {item.badge > 99 ? '99+' : item.badge}
+                  </span>
+                )}
+              </span>
+              <span>{item.label}</span>
+            </NavLink>
+          );
+        })}
       </nav>
     </div>
   );
