@@ -256,8 +256,10 @@ const AdminSidebar: React.FC = () => {
       <span className="admin-brand-label"><strong>SGU Tour</strong><small>Điều hành tour</small></span>
     </Link>
     <nav className="admin-sidebar-scroll" aria-label="Menu quản trị">
-      {groups.map(group => <div key={group.key}>
-        <div className="admin-nav-heading">{compact ? <Divider /> : group.label}</div>
+      {groups.map((group, groupIndex) => <div key={group.key}>
+        <div className={`admin-nav-heading${groupIndex === 0 ? ' admin-nav-heading--first' : ''}`}>
+          {compact ? (groupIndex > 0 ? <Divider /> : null) : <span className="admin-nav-heading-label">{group.label}</span>}
+        </div>
         {group.children.map(item => {
           if (!item || !('icon' in item) || !('label' in item) || !React.isValidElement<{ to: string; children: React.ReactNode }>(item.label)) return null;
           const active = currentMenu === item.key;
@@ -275,11 +277,10 @@ const AdminSidebar: React.FC = () => {
   </div>;
 
   return (
-    <>
+    <Layout className={`admin-shell admin-workspace${desktop && !collapsed ? ' admin-shell-expanded' : ''}`}>
       <ToastContainer position="top-right" autoClose={2000} hideProgressBar={false}
         newestOnTop={false} closeOnClick={false} rtl={false} pauseOnFocusLoss draggable
         pauseOnHover theme="light" transition={Bounce} />
-    <Layout className={`admin-shell admin-workspace${desktop && !collapsed ? ' admin-shell-expanded' : ''}`}>
       {desktop ? <div className="admin-sidebar-slot"><Layout.Sider width={264} collapsedWidth={72} trigger={null} collapsed={collapsed} className="admin-push-sider"
         onMouseEnter={() => scheduleHover(true)} onMouseLeave={() => scheduleHover(false)}>
         {sidebar(collapsed)}
@@ -321,7 +322,6 @@ const AdminSidebar: React.FC = () => {
         <main className="admin-content"><Outlet context={setTourBreadcrumb} /></main>
       </div>
     </Layout>
-    </>
   );
 };
 

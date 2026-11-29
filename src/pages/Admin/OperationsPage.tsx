@@ -236,7 +236,7 @@ export default function OperationsPage() {
   const canSeeChanges = useHasPermission(P.BOOKING_CHANGES.READ);
   const departures = canSeeDepartures && view === 'dashboard';
 
-  return <div className="admin-dashboard pb-8">
+  return <div className="admin-dashboard">
     <AdminPageHeader title={view === 'dashboard' ? 'Tổng quan' : view === 'inbox' ? 'Hộp công việc' : 'Nhật ký quản trị'}
       description={view === 'dashboard' ? 'Theo dõi thu, hoàn tiền và lịch khởi hành.' : view === 'inbox' ? 'Theo dõi cảnh báo chuyến đi, đối soát, yêu cầu dời lịch và đơn cần rà soát.' : 'Truy vết thao tác thay đổi dữ liệu của quản trị viên và nhân viên.'} />
     {view === 'dashboard' ? <>

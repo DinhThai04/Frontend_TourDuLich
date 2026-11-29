@@ -68,6 +68,28 @@ function parseLanguages(profile?: TourGuideProfile | null): string[] {
   return [];
 }
 
+function isRealTourGuide(profile: TourGuideProfile): boolean {
+  const email = (profile.email || '').trim().toLowerCase();
+  const username = (profile.username || '').trim().toLowerCase();
+  const hasGuideCode = Boolean(profile.guideCode?.trim());
+  const hasGuideProfile = Boolean(
+    hasGuideCode ||
+    profile.licenseNo?.trim() ||
+    profile.licenseType ||
+    profile.specialties?.trim() ||
+    parseLanguages(profile).length > 0,
+  );
+  if (!hasGuideProfile && (email === 'admin@example.com' || username === 'admin')) {
+    return false;
+  }
+  const meta = profile as TourGuideProfile & { role?: string; roleName?: string };
+  const roleName = String(meta.role || meta.roleName || '').trim().toLowerCase();
+  if (!hasGuideCode && !hasGuideProfile && (roleName === 'admin' || roleName === 'super_admin' || roleName === 'sgu_super_admin')) {
+    return false;
+  }
+  return true;
+}
+
 export default function GuideManagementPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -114,7 +136,7 @@ export default function GuideManagementPage() {
       status: statusFilter,
     });
     if (response.code !== 1000) throw new Error(response.message || 'Chưa tải được danh sách hướng dẫn viên.');
-    return response.result ?? [];
+    return (response.result ?? []).filter(isRealTourGuide);
   }, { deps: [guideQuery, languageFilter, statusFilter] });
 
   const unavailQuery = useApiQuery(async () => {
@@ -327,15 +349,18 @@ export default function GuideManagementPage() {
                       },
                       {
                         title: 'Khởi hành → Trở về',
+                        width: 170,
+                        onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
                         render: (_, row) => (
-                          <>
+                          <div className="whitespace-nowrap">
                             <div>{row.startAt ? formatAdminDatetime(row.startAt) : '—'}</div>
                             <div className="text-xs text-[#64748B]">{row.endAt ? formatAdminDatetime(row.endAt) : '—'}</div>
-                          </>
+                          </div>
                         ),
                       },
                       {
                         title: 'Trạng thái chuyến',
+                        width: 150,
                         render: (_, row) => {
                           const meta = row.phase ? PHASE_LABELS[row.phase] : undefined;
                           return meta ? <AdminStatus tone={meta.tone}>{meta.label}</AdminStatus> : '—';
@@ -350,24 +375,30 @@ export default function GuideManagementPage() {
                           }
                           const assignMeta = row.assignmentStatus ? ASSIGNMENT_LABELS[row.assignmentStatus] : undefined;
                           return (
-                            <Space direction="vertical" size={2}>
-                              <span>
+                            <div className="flex flex-col gap-1">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <strong>{row.guideName || `HDV #${assignedId}`}</strong>
-                                {row.guideCode && <Tag className="ml-1">{row.guideCode}</Tag>}
-                              </span>
-                              {assignMeta && <AdminStatus tone={assignMeta.tone}>{assignMeta.label}</AdminStatus>}
-                            </Space>
+                                {row.guideCode && <Tag className="!m-0">{row.guideCode}</Tag>}
+                              </div>
+                              {assignMeta && <div><AdminStatus tone={assignMeta.tone}>{assignMeta.label}</AdminStatus></div>}
+                            </div>
                           );
                         },
                       },
                       {
                         title: 'Hành khách',
+                        width: 105,
+                        align: 'right',
+                        onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
                         render: (_, row) => (
                           row.totalPassengers != null ? `${row.totalPassengers}${row.capacity ? ` / ${row.capacity}` : ''}` : '—'
                         ),
                       },
                       {
                         title: 'Thao tác',
+                        width: 132,
+                        className: 'admin-table-actions-cell',
+                        onCell: () => ({ style: { minWidth: 120, whiteSpace: 'nowrap' } }),
                         render: (_, row) => {
                           const assignedId = row.guideId ?? row.guideAccountId ?? null;
                           return (
@@ -508,9 +539,11 @@ export default function GuideManagementPage() {
                         title: 'Mã / Hướng dẫn viên',
                         render: (_, row) => (
                           <div>
-                            <strong>{row.fullName || row.name || row.username}</strong>
-                            {row.guideCode && <Tag className="ml-2">{row.guideCode}</Tag>}
-                            <div className="text-xs text-[#64748B]">{row.email || '—'}</div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <strong>{row.fullName || row.name || row.username}</strong>
+                              {row.guideCode && <Tag className="!m-0">{row.guideCode}</Tag>}
+                            </div>
+                            <div className="mt-0.5 text-xs text-[#64748B]">{row.email || '—'}</div>
                           </div>
                         ),
                       },
@@ -543,6 +576,9 @@ export default function GuideManagementPage() {
                       },
                       {
                         title: 'Thao tác',
+                        width: 132,
+                        className: 'admin-table-actions-cell',
+                        onCell: () => ({ style: { minWidth: 120, whiteSpace: 'nowrap' } }),
                         render: (_, row) => (
                           <RowActions
                             subject={row.fullName || row.name || `HDV #${row.id}`}

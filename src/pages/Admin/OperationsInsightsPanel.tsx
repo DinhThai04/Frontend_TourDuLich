@@ -5,7 +5,7 @@ import { Tooltip } from 'antd';
 import { AdminTable as Table } from '@/components/Admin/Shared/AdminTable';
 import { CalendarClock, Clock3, RotateCcw, Ticket, Wallet } from 'lucide-react';
 import ReportTrend from './ReportTrend';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, Button, Card, DatePicker, Descriptions, Drawer, Empty, Input, Select, Skeleton, Space, Tag, message } from 'antd';
 import dayjs from 'dayjs';
 import { Link } from 'react-router-dom';
@@ -76,17 +76,29 @@ export function Report({ priority }: { priority?: ReactNode }) {
   const prior = { ...query, from: dayjs(query.from).subtract(dayCount, 'day').format('YYYY-MM-DD'),
     through: dayjs(query.from).subtract(1, 'day').format('YYYY-MM-DD') };
   const { data: previous } = useApiQuery(() => read<ReportData>('/report', prior), { deps: [query] });
-  const tours = data?.tours ?? [];
+  const [retainedData, setRetainedData] = useState<ReportData | undefined>(undefined);
+  const [retainedPrevious, setRetainedPrevious] = useState<ReportData | undefined>(undefined);
+  useEffect(() => {
+    if (data) setRetainedData(data);
+  }, [data]);
+  useEffect(() => {
+    if (previous) setRetainedPrevious(previous);
+  }, [previous]);
+  const displayData = data ?? retainedData;
+  const displayPrevious = previous ?? retainedPrevious;
+  const isInitialLoading = loading && !displayData;
+  const isRefetching = loading && !!displayData;
+  const tours = displayData?.tours ?? [];
   const valid = !!draft.from && !!draft.through && draft.through >= draft.from
     && !dayjs(draft.through).isAfter(dayjs(draft.from).add(1, 'year').subtract(1, 'day'), 'day');
-  const points = data?.series ?? [];
+  const points = displayData?.series ?? [];
 
 
   function download() {
-    if (!data) return;
+    if (!displayData) return;
     const lines = [
       ['Kỳ', ...reportMetrics.map(item => item.label)].join(','),
-      [`${query.from} đến ${query.through}`, ...reportMetrics.map(item => data[item.key])].join(','),
+      [`${query.from} đến ${query.through}`, ...reportMetrics.map(item => displayData[item.key])].join(','),
       ...points.map(point => [point.period, ...reportMetrics.map(item => point[item.key])].join(',')),
     ];
     const url = URL.createObjectURL(new Blob(['\uFEFF', lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
@@ -124,19 +136,19 @@ export function Report({ priority }: { priority?: ReactNode }) {
       <Select aria-label="Tour báo cáo" showSearch optionFilterProp="label" allowClear placeholder="Tất cả tour" value={draft.tourId}
         onChange={tourId => apply({ ...draft, tourId })}
         options={tours.filter(tour => !draft.region || draft.region === tour.region).map(tour => ({ value: tour.id, label: tour.title }))} />
-      <Button disabled={!data || loading || !!error} onClick={download}>Xuất CSV</Button>
+      <Button disabled={!displayData || isRefetching || !!error} onClick={download}>Xuất CSV</Button>
     </div></Card>
     {!valid && <Alert type="warning" message="Chọn kỳ hợp lệ, tối đa một năm theo lịch." />}
     {error && <Alert type="error" showIcon message={error} />}
-    {loading && <Skeleton active paragraph={{ rows: 6 }} />}
-    {data && !loading && !error && <>
+    {isInitialLoading && <Skeleton active paragraph={{ rows: 6 }} />}
+    {displayData && !error && <div className={`space-y-4 transition-opacity duration-200 ${isRefetching ? 'opacity-65' : 'opacity-100'}`} aria-busy={isRefetching || undefined}>
       <div className="admin-kpi-grid">
         {headlineMetrics.map(({ key, label, icon: Icon, tone, detail }) => <article className="admin-kpi" data-tone={tone} key={key}>
           <div className="admin-kpi-header"><span className="admin-metric-icon"><Icon size={19} aria-hidden="true" /></span><h2>{label}</h2><Tooltip title={detail}><span tabIndex={0} aria-label={detail}><InfoCircleOutlined /></span></Tooltip></div>
-          <strong title={key === 'collected' ? metricValue(key, data[key]) : undefined}>{key === 'expired' ? (data.bookings ? `${(100 * data.expired / data.bookings).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%` : '—') : metricValue(key, data[key])}</strong>
-          {previous && previous[key] > 0 && (key !== 'expired' || (previous.bookings > 0 && data.bookings > 0)) && (() => {
-            const before = key === 'expired' ? previous.expired / previous.bookings : previous[key];
-            const after = key === 'expired' ? data.expired / data.bookings : data[key];
+          <strong title={key === 'collected' ? metricValue(key, displayData[key]) : undefined}>{key === 'expired' ? (displayData.bookings ? `${(100 * displayData.expired / displayData.bookings).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%` : '—') : metricValue(key, displayData[key])}</strong>
+          {displayPrevious && displayPrevious[key] > 0 && (key !== 'expired' || (displayPrevious.bookings > 0 && displayData.bookings > 0)) && (() => {
+            const before = key === 'expired' ? displayPrevious.expired / displayPrevious.bookings : displayPrevious[key];
+            const after = key === 'expired' ? displayData.expired / displayData.bookings : displayData[key];
             const delta = 100 * (after - before) / before;
             if (!delta) return null;
             return <Tooltip title={`So với ${dayjs(prior.from).format('DD/MM/YYYY')} – ${dayjs(prior.through).format('DD/MM/YYYY')}`}>
@@ -148,20 +160,20 @@ export function Report({ priority }: { priority?: ReactNode }) {
         </article>)}
         <article className="admin-kpi" data-tone="teal">
           <div className="admin-kpi-header"><span className="admin-metric-icon"><RotateCcw size={19} /></span><h2>Hoàn tiền</h2>
-            <Tooltip title={`Dời lịch ${formatCurrencyVND(data.schedule_refunds)} · Đối soát ${formatCurrencyVND(data.reconciliation_refunds)}`}>
+            <Tooltip title={`Dời lịch ${formatCurrencyVND(displayData.schedule_refunds)} · Đối soát ${formatCurrencyVND(displayData.reconciliation_refunds)}`}>
               <span tabIndex={0} aria-label="Chi tiết hoàn tiền"><InfoCircleOutlined /></span>
             </Tooltip></div>
-          <strong title={formatCurrencyVND(Number(data.schedule_refunds) + Number(data.reconciliation_refunds))}>{formatCurrencyVND(Number(data.schedule_refunds) + Number(data.reconciliation_refunds))}</strong>
+          <strong title={formatCurrencyVND(Number(displayData.schedule_refunds) + Number(displayData.reconciliation_refunds))}>{formatCurrencyVND(Number(displayData.schedule_refunds) + Number(displayData.reconciliation_refunds))}</strong>
         </article>
       </div>
       <div className={priority ? 'admin-analysis' : undefined}>
         <ReportTrend points={points.map(point => ({ period: point.period, value: point[metric] }))}
-          monthly={data.granularity === 'MONTH'} metric={metric} onMetricChange={setMetric}
+          monthly={displayData.granularity === 'MONTH'} metric={metric} onMetricChange={setMetric}
           options={[{ value: 'collected', label: 'Tiền thu' }, { value: 'bookings', label: 'Số đơn' }]}
           format={value => metricValue(metric, value)} />
         {priority}
       </div>
-    </>}
+    </div>}
   </div>;
 }
 
