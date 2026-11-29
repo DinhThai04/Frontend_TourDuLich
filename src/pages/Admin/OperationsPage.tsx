@@ -108,8 +108,8 @@ function PriorityQueue({ payments, changes }: { payments: boolean; changes: bool
 function DispatcherOverviewPanel() {
   const { data, loading, error, refresh } = useApiQuery(async () => {
     const now = new Date();
-    const from = new Date(now.getTime() - 2 * 86400_000).toISOString().slice(0, 19);
-    const to = new Date(now.getTime() + 14 * 86400_000).toISOString().slice(0, 19);
+    const from = new Date(now.getTime() - 2 * 86400_000).toISOString().slice(0, 10);
+    const to = new Date(now.getTime() + 14 * 86400_000).toISOString().slice(0, 10);
     const [alertsRes, scheduleRes] = await Promise.allSettled([
       departureManifest.alerts(0, 6),
       departureManifest.guideSchedule(from, to),
