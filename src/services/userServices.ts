@@ -21,6 +21,9 @@ export const updateProfile = async (
   if (data.address) {
     formData.append('address', data.address);
   }
+  if (data.dateOfBirth) {
+    formData.append('dateOfBirth', data.dateOfBirth);
+  }
 
   const response: ApiResponse<User> = await axiosClient.post(`auth/users/UpdateUser/${id}`, formData, {
     headers: {
