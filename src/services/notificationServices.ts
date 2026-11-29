@@ -25,7 +25,7 @@ export const notificationServices = {
       signal,
     }),
 
-  unreadCount: (signal?: AbortSignal): Promise<ApiResponse<{ count: number } | number>> =>
+  unreadCount: (signal?: AbortSignal): Promise<ApiResponse<{ unreadCount?: number; count?: number } | number>> =>
     axiosClient.get('/booking/notifications/unread-count', { signal }),
 
   markRead: (id: number): Promise<ApiResponse<void>> =>

@@ -25,7 +25,6 @@ const ManagerBooking = lazy(() => import('../components/Admin/ManagerBooking/Man
 const ManagerSchedule = lazy(() => import('../components/Admin/ManagerTour/ManagerSchedule'));
 const ManagerDestination = lazy(() => import('../components/Admin/ManagerTour/ManagerLocation'));
 const TourDetail = lazy(() => import('@/layouts/TourDetail'));
-const AssignedDepartures = lazy(() => import('@/pages/Booking/AssignedDepartures'));
 const Booking = lazy(() => import('@/pages/Booking/BookingPage'));
 const Invoice = lazy(() => import('@/pages/Invoice/InvoicePage'));
 const ManagerInvoice = lazy(() => import('@/components/Admin/ManagerInvoice/ManagerInvoice'));
@@ -66,7 +65,7 @@ function RouteContent() {
               <Route path="quet-qr/:departureId" element={<GuideQrScannerPage />} />
               <Route path="thong-bao" element={<GuideNotificationsPage />} />
               <Route path="ho-so" element={<GuideProfilePage />} />
-              <Route path="cu" element={<AssignedDepartures />} />
+              <Route path="cu" element={<Navigate to="/van-hanh-chuyen/chuyen" replace />} />
               <Route path="*" element={<Navigate to="/van-hanh-chuyen/chuyen" replace />} />
             </Route>
           </Route>

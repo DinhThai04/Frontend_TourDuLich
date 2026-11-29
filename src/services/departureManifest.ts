@@ -54,7 +54,7 @@ export type TripReport = {
   adminComment?: string;
 };
 
-export type AssignedDepartureScope = 'upcoming' | 'active' | 'awaiting' | 'completed';
+export type AssignedDepartureScope = 'all' | 'upcoming' | 'active' | 'awaiting' | 'completed';
 
 export type AssignedDepartureSummary = {
   departureId: number;
@@ -65,12 +65,9 @@ export type AssignedDepartureSummary = {
   endAt?: string;
   phase: DeparturePhase;
   assignmentStatus?: GuideAssignmentStatus;
-  totalPassengers?: number;
-  boardedPassengers?: number;
-  returnedPassengers?: number;
+  passengerCount: number;
   reportStatus?: TripReportStatus | null;
-  vehicleType?: string | null;
-  vehicleId?: string | null;
+  vehicle?: { vehicleId?: string; vehicleType?: string; vehicleCapacity?: number } | null;
   primaryMeetingPoint?: {
     address?: string;
     landmark?: string;
