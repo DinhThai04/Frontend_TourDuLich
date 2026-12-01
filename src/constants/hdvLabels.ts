@@ -40,6 +40,14 @@ export type IncidentSeverity =
   | 'HIGH'
   | 'CRITICAL';
 
+export type IncidentCategory =
+  | 'VEHICLE'
+  | 'MEDICAL'
+  | 'WEATHER'
+  | 'CUSTOMER'
+  | 'SAFETY'
+  | 'OTHER';
+
 export type IncidentStatus = 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
 
 export type GuideAvailabilityStatus = 'ACTIVE' | 'ON_LEAVE' | 'INACTIVE';
@@ -98,6 +106,15 @@ export const INCIDENT_SEVERITY_LABELS: Record<IncidentSeverity, HdvLabelMeta> = 
   MEDIUM: { label: 'Trung bình', tone: 'warning' },
   HIGH: { label: 'Cao', tone: 'attention' },
   CRITICAL: { label: 'Nghiêm trọng', tone: 'danger' },
+};
+
+export const INCIDENT_CATEGORY_LABELS: Record<IncidentCategory, string> = {
+  VEHICLE: 'Phương tiện / Vận hành',
+  MEDICAL: 'Sức khỏe / Y tế',
+  WEATHER: 'Thời tiết / Lịch trình',
+  CUSTOMER: 'Hành khách',
+  SAFETY: 'An toàn / An ninh',
+  OTHER: 'Khác',
 };
 
 export const INCIDENT_STATUS_LABELS: Record<IncidentStatus, HdvLabelMeta> = {

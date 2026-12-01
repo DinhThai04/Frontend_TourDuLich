@@ -13,7 +13,7 @@ const RegisterPage = lazy(() => import('@/pages/Auth/RegisterPage'));
 const AuthLayout = lazy(() => import('@/components/Auth/AuthLayout'));
 const Tours = lazy(() => import('@/pages/Tours/page'));
 import RouteGuard from './RouteGuard';
-import { ADMIN_ACCESS, GUIDE_PORTAL_ACCESS, GUIDES_READ, OPERATIONS_ACCESS } from '@/config/access';
+import { ADMIN_ACCESS, ADMIN_ONLY, GUIDE_PORTAL_ACCESS, GUIDES_READ, OPERATIONS_ACCESS } from '@/config/access';
 import PermissionGate from './PermissionGate';
 import { ALL_PERMISSIONS as P } from '@/config/permissions';
 const LayoutAdmin = lazy(() => import('../pages/Admin/LayoutAdmin'));
@@ -57,6 +57,8 @@ function RouteContent() {
         <AiConversationProvider>
         <Suspense fallback={<div role="status" style={{ padding: 32 }}>Đang tải trang…</div>}>
         <Routes>
+          <Route path="/guide" element={<Navigate to="/van-hanh-chuyen/chuyen" replace />} />
+          <Route path="/guide/*" element={<Navigate to="/van-hanh-chuyen/chuyen" replace />} />
           <Route element={<RouteGuard isPrivate requiredPermission={GUIDE_PORTAL_ACCESS} showForbiddenPage />}>
             <Route path="/van-hanh-chuyen" element={<AdminTheme><GuideLayout /></AdminTheme>}>
               <Route index element={<Navigate to="/van-hanh-chuyen/chuyen" replace />} />
@@ -121,7 +123,7 @@ function RouteContent() {
               <Route path="guides/*" element={<PermissionGate permission={GUIDES_READ}><GuideManagementPage /></PermissionGate>} />
               <Route path="authorization" element={<PermissionGate permission={{ anyOf: [P.ROLES.GET_LIST.code, P.PERMISSIONS.GET_LIST.code] }}><AuthorizationPage /></PermissionGate>} />
               <Route path="inbox" element={<PermissionGate permission={OPERATIONS_ACCESS}><OperationsPage /></PermissionGate>} />
-              <Route path="audit" element={<PermissionGate permission={OPERATIONS_ACCESS}><OperationsPage /></PermissionGate>} />
+              <Route path="audit" element={<PermissionGate permission={ADMIN_ONLY}><OperationsPage /></PermissionGate>} />
               <Route path="*" element={<AdminResult status={404} />} />
               <Route path="/admin/operations" element={<PermissionGate permission={OPERATIONS_ACCESS}><OperationsPage /></PermissionGate>} />
               <Route path="/admin/paymentReconciliation" element={<PermissionGate permission={P.PAYMENT_RECONCILIATION.GET_LIST}><PaymentReconciliation /></PermissionGate>} />

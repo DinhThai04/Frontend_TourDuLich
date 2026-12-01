@@ -40,9 +40,11 @@ import { formatAdminDatetime } from '@/components/Admin/Shared/adminDate';
 import {
   ASSIGNMENT_LABELS,
   ATTENDANCE_LABELS,
+  INCIDENT_CATEGORY_LABELS,
   INCIDENT_SEVERITY_LABELS,
   INCIDENT_STATUS_LABELS,
   PHASE_LABELS,
+  type IncidentCategory,
   type IncidentSeverity,
 } from '@/constants/hdvLabels';
 import {
@@ -95,7 +97,7 @@ export default function GuideTripDetailPage() {
   const [declineReason, setDeclineReason] = useState('');
 
   const [incidentModalOpen, setIncidentModalOpen] = useState(false);
-  const [incidentForm] = Form.useForm<{ severity: IncidentSeverity; category: string; title: string; description: string }>();
+  const [incidentForm] = Form.useForm<{ severity: IncidentSeverity; category: IncidentCategory; title: string; description: string }>();
 
   const openConfirmModal = () => {
     setActualTime(dayjs());
@@ -239,9 +241,9 @@ export default function GuideTripDetailPage() {
       setBusy(true);
       const response = await departureManifest.createIncident(departureId, {
         severity: values.severity,
-        category: values.category?.trim() || undefined,
+        category: values.category,
         title: values.title.trim(),
-        description: values.description?.trim() || undefined,
+        description: values.description.trim(),
       });
       if (response.code !== 1000) throw new Error(response.message || 'Chưa ghi nhận được sự cố.');
       message.success('Đã ghi nhận sự cố chuyến đi.');
@@ -884,7 +886,9 @@ export default function GuideTripDetailPage() {
                                       {stMeta && <GuideStatusPill tone={stMeta.tone}>{stMeta.label}</GuideStatusPill>}
                                     </div>
                                     {item.category && (
-                                      <div className="text-xs text-[#64748B]">Phân loại: {item.category}</div>
+                                      <div className="text-xs text-[#64748B]">
+                                        Phân loại: {INCIDENT_CATEGORY_LABELS[item.category as IncidentCategory] ?? item.category}
+                                      </div>
                                     )}
                                   </div>
                                   {item.createdAt && (
@@ -1066,7 +1070,7 @@ export default function GuideTripDetailPage() {
           </Button>,
         ]}
       >
-        <Form form={incidentForm} layout="vertical" initialValues={{ severity: 'MEDIUM', category: 'Vận hành' }}>
+        <Form form={incidentForm} layout="vertical" initialValues={{ severity: 'MEDIUM', category: 'VEHICLE' }}>
           <Form.Item name="severity" label="Mức độ" rules={[{ required: true, message: 'Chọn mức độ sự cố' }]}>
             <Select
               options={Object.entries(INCIDENT_SEVERITY_LABELS).map(([value, meta]) => ({
@@ -1075,22 +1079,23 @@ export default function GuideTripDetailPage() {
               }))}
             />
           </Form.Item>
-          <Form.Item name="category" label="Phân loại">
+          <Form.Item name="category" label="Phân loại" rules={[{ required: true, message: 'Chọn phân loại sự cố' }]}>
             <Select
-              options={[
-                { value: 'Vận hành', label: 'Vận hành / Phương tiện' },
-                { value: 'Y tế', label: 'Sức khỏe / Y tế' },
-                { value: 'Thời tiết', label: 'Thời tiết / Lịch trình' },
-                { value: 'Khách hàng', label: 'Hành khách' },
-                { value: 'Khác', label: 'Khác' },
-              ]}
+              options={Object.entries(INCIDENT_CATEGORY_LABELS).map(([value, label]) => ({
+                value,
+                label,
+              }))}
             />
           </Form.Item>
           <Form.Item name="title" label="Tiêu đề sự cố" rules={[{ required: true, whitespace: true, message: 'Nhập tiêu đề sự cố' }]}>
             <Input maxLength={200} placeholder="Ví dụ: Xe gặp sự cố lốp trên cao tốc" />
           </Form.Item>
-          <Form.Item name="description" label="Mô tả chi tiết">
-            <Input.TextArea rows={3} maxLength={1000} placeholder="Mô tả tình huống, vị trí hiện tại và hỗ trợ cần thiết..." />
+          <Form.Item
+            name="description"
+            label="Mô tả chi tiết"
+            rules={[{ required: true, whitespace: true, message: 'Nhập mô tả chi tiết sự cố' }]}
+          >
+            <Input.TextArea rows={3} maxLength={2000} placeholder="Mô tả tình huống, vị trí hiện tại và hỗ trợ cần thiết..." />
           </Form.Item>
         </Form>
       </Modal>

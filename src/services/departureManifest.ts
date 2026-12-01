@@ -6,6 +6,7 @@ import {
   type DepartureAlertIssue,
   type DeparturePhase,
   type GuideAssignmentStatus,
+  type IncidentCategory,
   type IncidentSeverity,
   type IncidentStatus,
   type TripReportStatus,
@@ -92,11 +93,10 @@ export type DepartureIncident = {
   reportedBy?: number;
   reportedByName?: string;
   severity: IncidentSeverity;
-  category?: string;
+  category?: IncidentCategory | string;
   title: string;
   description?: string;
   status: IncidentStatus;
-  fileIds?: number[];
   resolvedBy?: number | null;
   resolvedAt?: string | null;
   resolutionNote?: string | null;
@@ -125,6 +125,7 @@ export type GuideScheduleItem = {
   guideName?: string | null;
   guideCode?: string | null;
   assignmentStatus?: GuideAssignmentStatus | null;
+  openIncidents?: number;
   totalPassengers?: number;
   capacity?: number;
 };
@@ -180,7 +181,7 @@ export const departureManifest = {
     axiosClient.get(`${opsPath(departureId)}/incidents`, { signal }),
   createIncident: (
     departureId: number,
-    body: { severity: IncidentSeverity; category?: string; title: string; description?: string; fileIds?: number[] },
+    body: { severity: IncidentSeverity; category?: IncidentCategory; title: string; description: string },
   ): Promise<ApiResponse<DepartureIncident>> =>
     axiosClient.post(`${opsPath(departureId)}/incidents`, body),
   updateIncident: (

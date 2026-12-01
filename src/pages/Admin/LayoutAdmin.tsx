@@ -1,5 +1,5 @@
-import { GUIDES_READ, hasPermission, OPERATIONS_ACCESS } from '@/config/access';
-import React, { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
+import { ADMIN_ONLY, GUIDES_READ, hasPermission, OPERATIONS_ACCESS } from '@/config/access';
+import React, { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import {
   UserOutlined,
   UsergroupAddOutlined,
@@ -10,6 +10,7 @@ import {
   SafetyOutlined,
   FileTextOutlined,
   SwapOutlined,
+  ExportOutlined,
   TagsOutlined,
   InboxOutlined,
   CompassOutlined,
@@ -94,6 +95,20 @@ const AdminSidebar: React.FC = () => {
     setHoverOpen(false);
   }
   const location = useLocation();
+  const contentRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    contentRef.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [location.pathname]);
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    const main = content?.parentElement;
+    if (!content || !main) return;
+    const sync = () => main.style.setProperty('--admin-content-scrollbar', `${content.offsetWidth - content.clientWidth}px`);
+    const observer = new ResizeObserver(sync);
+    observer.observe(content);
+    sync();
+    return () => observer.disconnect();
+  }, []);
   const navigate = useNavigate();
   const { user } = useAppSelector((state: RootState) => state.auth);
   const dispatch = useAppDispatch();
@@ -203,15 +218,18 @@ const AdminSidebar: React.FC = () => {
 
   if (hasPermission(user, OPERATIONS_ACCESS)) {
     menuItems.push({ key: '/admin/inbox', icon: <InboxOutlined />, label: <Link to="/admin/inbox">Hộp công việc {inboxLabel && <small className="admin-inbox-count">{inboxLabel}</small>}</Link> });
+  }
+  if (hasPermission(user, ADMIN_ONLY)) {
     menuItems.push({ key: '/admin/audit', icon: <FieldTimeOutlined />, label: <Link to="/admin/audit">Nhật ký quản trị</Link> });
   }
   const accounts = new Set(['/admin/managerUser', '/admin/authorization', '/admin/audit']);
   const overview = new Set(['/admin/operations', '/admin/inbox']);
-  const operations = new Set(['/admin/managerBooking', '/admin/guides']);
+  const operationsOrder = ['/admin/managerBooking', '/admin/departures', '/admin/guides'];
+  const operations = operationsOrder.flatMap(key => [...menuItems, ...tourChildren].filter(item => item?.key === key));
   const groups = [
     { key: 'overview', label: 'Tổng quan', children: menuItems.filter(item => overview.has(String(item?.key))) },
-    { key: 'operations', label: 'Vận hành', children: menuItems.filter(item => item && operations.has(String(item.key))) },
-    { key: 'tour', label: 'Tour', children: tourChildren },
+    { key: 'operations', label: 'Vận hành', children: operations },
+    { key: 'tour', label: 'Danh mục tour', children: tourChildren.filter(item => item?.key !== '/admin/departures') },
     { key: 'finance', label: 'Tài chính', children: menuItems.filter(item => item?.key === '/admin/paymentReconciliation' || item?.key === '/admin/managerInvoice') },
     { key: 'access', label: 'Hệ thống', children: menuItems.filter(item => item && accounts.has(String(item.key))) },
   ].filter(group => group.children.length).map(group => ({ ...group, type: 'group' as const }));
@@ -256,7 +274,7 @@ const AdminSidebar: React.FC = () => {
       <span className="admin-brand-label"><strong>SGU Tour</strong><small>Điều hành tour</small></span>
     </Link>
     <nav className="admin-sidebar-scroll" aria-label="Menu quản trị">
-      {groups.map((group, groupIndex) => <div key={group.key}>
+      {groups.map((group, groupIndex) => <div key={group.key} className="admin-nav-group">
         <div className={`admin-nav-heading${groupIndex === 0 ? ' admin-nav-heading--first' : ''}`}>
           {compact ? (groupIndex > 0 ? <Divider /> : null) : <span className="admin-nav-heading-label">{group.label}</span>}
         </div>
@@ -272,7 +290,7 @@ const AdminSidebar: React.FC = () => {
       </div>)}
     </nav>
     <div className="admin-sidebar-footer">
-      <Link to="/" className="admin-nav-link"><span className="admin-nav-icon"><SwapOutlined /></span><span className="admin-nav-text">Về trang khách hàng</span></Link>
+      <Link to="/" className="admin-nav-link"><span className="admin-nav-icon"><ExportOutlined /></span><span className="admin-nav-text">Về trang khách hàng</span></Link>
     </div>
   </div>;
 
@@ -291,7 +309,7 @@ const AdminSidebar: React.FC = () => {
         {sidebar(false)}
       </Drawer>}
       <div className="admin-main">
-        <header className="admin-header">
+        <header className="admin-header"><div className="admin-header-inner">
           <div className="admin-header-leading">
           <Button type="text" className={`admin-header-toggle${desktop && !collapsed ? ' admin-toggle-covered' : ''}`}
             aria-label={!desktop && mobileOpen ? 'Đóng menu quản trị' : 'Mở menu quản trị'}
@@ -318,8 +336,8 @@ const AdminSidebar: React.FC = () => {
             </Button>
           </Dropdown>
           </div>
-        </header>
-        <main className="admin-content"><Outlet context={setTourBreadcrumb} /></main>
+        </div></header>
+        <main ref={contentRef} className="admin-content"><Outlet context={setTourBreadcrumb} /></main>
       </div>
     </Layout>
   );

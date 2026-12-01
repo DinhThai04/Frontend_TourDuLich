@@ -95,6 +95,14 @@ test('hdvLabels defines all required Vietnamese labels and valid AdminStatus ton
     label: 'Nghiêm trọng',
     tone: 'danger',
   });
+  assert.deepEqual(Object.keys(labels.INCIDENT_CATEGORY_LABELS), [
+    'VEHICLE',
+    'MEDICAL',
+    'WEATHER',
+    'CUSTOMER',
+    'SAFETY',
+    'OTHER',
+  ]);
 });
 
 test('access.ts exposes Phase 1.2 HDV & dispatcher permissions and gates roles accurately', () => {
@@ -118,9 +126,11 @@ test('access.ts exposes Phase 1.2 HDV & dispatcher permissions and gates roles a
   assert.equal(access.hasPermission(dispatcher, access.TRIP_REPORTS_REVIEW), true);
   assert.equal(access.hasPermission(dispatcher, access.GUIDES_MANAGE), false);
   assert.equal(access.hasPermission(dispatcher, access.ADMIN_ACCESS), true);
+  assert.equal(access.hasPermission(dispatcher, access.ADMIN_ONLY), false);
   assert.equal(access.hasPermission(dispatcher, access.GUIDE_PORTAL_ACCESS), true);
   assert.equal(access.signedInDestination(dispatcher), '/admin');
 
+  assert.equal(access.hasPermission(admin, access.ADMIN_ONLY), true);
   assert.equal(access.hasPermission(admin, access.GUIDES_MANAGE), true);
   assert.equal(access.hasPermission(admin, access.GUIDE_PORTAL_ACCESS), true);
 
@@ -153,4 +163,17 @@ test('RouteGuard returns 403 page for regular customers on /van-hanh-chuyen/** a
     React.createElement(RouteGuard, { isPrivate: true, requiredPermission: access.GUIDE_PORTAL_ACCESS, showForbiddenPage: true }),
   );
   assert.match(dispatcherMarkup, /data-outlet="ok"/);
+});
+
+test('departure list shows the real phase for COMP and AWAIT instead of using their return date', async () => {
+  const tourSchedule = dataUrl((await compile('../src/utils/tourSchedule.ts'))
+    .replaceAll("'dayjs'", JSON.stringify(import.meta.resolve('dayjs'))));
+  const model = await import(dataUrl((await compile('../src/components/Admin/ManagerTour/departureListStatus.ts'))
+    .replaceAll("'@/constants/hdvLabels'", JSON.stringify(labelsUrl))
+    .replaceAll("'@/utils/tourSchedule'", JSON.stringify(tourSchedule))));
+  const pastDeparture = { operationalStatus: 'OPEN', returnDate: '2026-11-21T04:16:00', availableSeats: 0 };
+  assert.equal(model.departureListStatus({ ...pastDeparture, tourCode: 'SGU-HDV-DEMO-COMP' }, 'COMPLETED').label, 'Hoàn thành');
+  assert.equal(model.departureListStatus({ ...pastDeparture, tourCode: 'SGU-HDV-DEMO-AWAIT' }, 'AWAITING_CLOSEOUT').label, 'Chờ chốt');
+  assert.equal(model.departureListStatus(pastDeparture, 'SCHEDULED').label, 'Hết chỗ');
+  assert.equal(model.guideFilterFor({ guideId: 1, assignmentStatus: 'DECLINED' }), 'declined');
 });
