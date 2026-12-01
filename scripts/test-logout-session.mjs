@@ -29,7 +29,7 @@ const user = id => ({ id, username: `User ${id}` });
 const active = () => ({ ...reducer(undefined, { type: 'init' }), isAuth: true, user: user(2), token: 'old-token', expiryTime: 'future' });
 const storeForUser = () => configureStore({ reducer: { auth: reducer }, preloadedState: { auth: active() } });
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
-beforeEach(() => { storage.clear(); sessionService.setSession('old-token', 'old-refresh', user(2)); });
+beforeEach(() => { storage.clear(); sessionService.setSession('old-token', user(2)); });
 
 test('logout clears local credentials and Redux immediately while revocation is still pending', async () => {
   const reply = deferred(); let captured;
@@ -38,13 +38,13 @@ test('logout clears local credentials and Redux immediately while revocation is 
   assert.equal(sessionService.getToken(), null); assert.equal(sessionService.getUser(), null);
   assert.equal(store.getState().auth.isAuth, false); assert.equal(store.getState().auth.user, null);
   assert.equal(captured[0], '/auth/users/logout'); assert.equal(captured[1].token, 'old-token');
-  assert.equal(captured[1].refreshToken, 'old-refresh');
+  assert.equal(captured[1].refreshToken, undefined);
   assert.equal(captured[2].timeout, 5000);
   reply.resolve({ code: 1000 }); await job;
 });
 test('network failure or timeout does not restore the logged-out session', async () => {
   for (const reason of ['Server unavailable', 'timeout exceeded']) {
-    sessionService.setSession('old-token', 'old-refresh', user(2));
+    sessionService.setSession('old-token', user(2));
     globalThis.logoutApiPost = async () => { throw new Error(reason); };
     const store = storeForUser(); const result = await store.dispatch(logoutUser());
     assert.equal(result.type, logoutUser.rejected.type);
@@ -53,12 +53,12 @@ test('network failure or timeout does not restore the logged-out session', async
 });
 for (const fail of [false, true]) test(`late ${fail ? 'failed' : 'successful'} revocation cannot erase a replacement login`, async () => {
   for (const nextId of [2, 3]) {
-    sessionService.setSession('old-token', 'old-refresh', user(2));
+    sessionService.setSession('old-token', user(2));
     const reply = deferred(); globalThis.logoutApiPost = () => reply.promise;
     const store = storeForUser(); const job = store.dispatch(logoutUser());
-    const next = { code: 1000, result: { token: 'new-token', refreshToken: 'new-refresh', user: user(nextId), expiryTime: 'future' } };
+    const next = { code: 1000, result: { token: 'new-token', user: user(nextId), expiryTime: 'future' } };
     store.dispatch(loginUser.fulfilled(next, 'login-request', { email: 'fixture@example.invalid', password: 'fixture' }));
-    sessionService.setSession('new-token', 'new-refresh', next.result.user);
+    sessionService.setSession('new-token', next.result.user);
     if (fail) reply.reject(new Error('Server unavailable')); else reply.resolve({ code: 1000 });
     await job;
     assert.equal(sessionService.getToken(), 'new-token'); assert.equal(sessionService.getUser().id, nextId);

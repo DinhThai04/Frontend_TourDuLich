@@ -26,29 +26,67 @@ source = source.replaceAll("'@/services/sessionServices'", JSON.stringify(sessio
   .replaceAll("'@/utils/tokenRefresh'", JSON.stringify(refreshUrl))
   .replace(/(['"])axios\1/g, JSON.stringify(import.meta.resolve('axios')))
   .replaceAll('import.meta.env.VITE_API_URL', JSON.stringify('http://test/api/v1'));
-const { default: client, injectSessionHooks, loginTarget } = await import(dataUrl(source));
+const { default: client, injectSessionHooks, loginTarget, restoreSession } = await import(dataUrl(source));
 const changes = [];
 injectSessionHooks({ refreshed: result => changes.push(result.user.id), expired: () => changes.push('expired') });
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 const response = (config, data) => ({ config, data, status: 200, statusText: 'OK', headers: {} });
 const unauthorized = config => Promise.reject(new axios.AxiosError('unauthorized', 'ERR_BAD_RESPONSE', config, null,
   { config, status: 401, data: {}, headers: {}, statusText: 'Unauthorized' }));
-const fresh = { code: 1000, result: { token: 'new-token', refreshToken: 'new-refresh', user: { id: '2' }, expiryTime: '2026-12-01' } };
-beforeEach(() => { storage.clear(); redirects.length = 0; changes.length = 0; sessionService.setSession('old-token', 'old-refresh', { id: '2' }); });
+const fresh = { code: 1000, result: { token: 'new-token', user: { id: '2' }, expiryTime: '2026-12-01' } };
+beforeEach(() => { storage.clear(); redirects.length = 0; changes.length = 0; sessionService.setSession('old-token', { id: '2' }); });
 
-test('concurrent 401 requests share one refresh, retry and update the session', async () => {
+test('sessionService keeps access token in memory only and never writes tokens to localStorage', () => {
+  storage.set('token', 'legacy-token');
+  storage.set('refreshToken', 'legacy-refresh');
+  sessionService.setSession('mem-token', { id: '2' });
+  assert.equal(sessionService.getToken(), 'mem-token');
+  assert.equal(storage.has('token'), false);
+  assert.equal(storage.has('refreshToken'), false);
+  assert.equal(sessionService.getUser().id, '2');
+});
+
+test('concurrent 401 requests share one cookie-based refresh, retry and update the session', async () => {
   let refreshes = 0;
+  let refreshWithCredentials = false;
   const started = deferred(), gate = deferred();
   adapter = async config => {
-    if (config.url.endsWith('/refresh')) { refreshes++; started.resolve(); await gate.promise; return response(config, fresh); }
+    if (config.url.endsWith('/refresh')) {
+      refreshes++;
+      refreshWithCredentials = Boolean(config.withCredentials);
+      started.resolve();
+      await gate.promise;
+      return response(config, fresh);
+    }
     return config.headers.Authorization === 'Bearer new-token' ? response(config, { ok: true }) : unauthorized(config);
   };
   const jobs = [client.get('/private/1'), client.get('/private/2'), client.get('/private/3')];
   await started.promise; gate.resolve();
   assert.deepEqual(await Promise.all(jobs), [{ ok: true }, { ok: true }, { ok: true }]);
-  assert.equal(refreshes, 1); assert.equal(sessionService.getToken(), 'new-token');
-  assert.equal(sessionService.getRefreshToken(), 'new-refresh'); assert.deepEqual(changes, ['2']);
+  assert.equal(refreshes, 1);
+  assert.equal(refreshWithCredentials, true);
+  assert.equal(sessionService.getToken(), 'new-token');
+  assert.equal(storage.has('refreshToken'), false);
+  assert.deepEqual(changes, ['2']);
 });
+
+test('restoreSession silently restores in-memory access token via HttpOnly cookie on boot and does not redirect guests', async () => {
+  sessionService.clearSession();
+  adapter = async config => {
+    assert.equal(config.withCredentials, true);
+    return response(config, fresh);
+  };
+  assert.equal(await restoreSession(), true);
+  assert.equal(sessionService.getToken(), 'new-token');
+  assert.deepEqual(redirects, []);
+
+  sessionService.clearSession();
+  adapter = async config => unauthorized(config);
+  assert.equal(await restoreSession(), false);
+  assert.equal(sessionService.getToken(), null);
+  assert.deepEqual(redirects, []);
+});
+
 test('refresh rejection settles every waiter and clears the invalid session once', async () => {
   let refreshes = 0;
   adapter = async config => { if (config.url.endsWith('/refresh')) refreshes++; return unauthorized(config); };
@@ -63,7 +101,7 @@ test('logout or account replacement during refresh cannot restore the old accoun
     return unauthorized(config);
   };
   const job = client.get('/private');
-  await started.promise; sessionService.clearSession(); sessionService.setSession('other-token', 'other-refresh', { id: '3' }); gate.resolve();
+  await started.promise; sessionService.clearSession(); sessionService.setSession('other-token', { id: '3' }); gate.resolve();
   await assert.rejects(job);
   assert.equal(sessionService.getToken(), 'other-token'); assert.equal(sessionService.getUser().id, '3'); assert.deepEqual(redirects, []);
 });
@@ -147,7 +185,7 @@ test('saved profile updates the session read by booking and invoice as well as R
   const { default: reducer, uploadProfile } = await loadAuthReducer();
   const old = { id: 2, username: 'Customer', phone: '0900000000' };
   const freshUser = { ...old, phone: '0911111111', address: 'Ho Chi Minh' };
-  sessionService.setSession('token', 'refresh-token', old);
+  sessionService.setSession('token', old);
   globalThis.profileApiPost = async () => ({ code: 1000, result: freshUser });
   const response = await updateProfile({ phone: freshUser.phone }, 2);
   const active = { ...reducer(undefined, { type: 'init' }), user: old, isAuth: true };
@@ -161,10 +199,10 @@ test('late profile and avatar replies cannot replace another logged-in account',
   const { default: reducer, uploadProfile, uploadAvatar } = await loadAuthReducer();
   const old = { id: 2, phone: '0900000000' }, next = { id: 3, phone: '0933333333', avatar: 'other-avatar' };
   for (const avatar of [false, true]) {
-    sessionService.setSession('old-token', 'old-refresh', old); const pending = deferred();
+    sessionService.setSession('old-token', old); const pending = deferred();
     globalThis.profileApiPost = () => pending.promise;
     const job = avatar ? updateAvt({}, 2) : updateProfile({}, 2);
-    sessionService.setSession('other-token', 'other-refresh', next);
+    sessionService.setSession('other-token', next);
     pending.resolve({ code: 1000, result: avatar ? { url: 'old-avatar', originalFileName: 'avatar.png' } : old });
     const response = await job;
     const active = { ...reducer(undefined, { type: 'init' }), user: next, isAuth: true };
@@ -176,7 +214,7 @@ test('late profile and avatar replies cannot replace another logged-in account',
 });
 test('failed profile update keeps existing session details', async () => {
   const { updateProfile } = await loadUserServices();
-  sessionService.setSession('token', 'refresh-token', { id: 2, phone: '0900000000' });
+  sessionService.setSession('token', { id: 2, phone: '0900000000' });
   globalThis.profileApiPost = async () => { throw new Error('Rejected'); };
   await assert.rejects(updateProfile({ phone: 'invalid' }, 2));
   assert.equal(sessionService.getUser().phone, '0900000000');

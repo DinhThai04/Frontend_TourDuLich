@@ -27,8 +27,8 @@ export type LoginResponse = {
   message?: string;
   result: {
     token: string;
-    /** Chỉ gửi tới /auth/users/refresh, không dùng cho request API thường. */
-    refreshToken: string;
+    /** Refresh token được cấp qua HttpOnly cookie sgu_refresh_token; trường JSON chỉ là tùy chọn cho legacy client. */
+    refreshToken?: string;
     expiryTime: string;
     user: User;
   };

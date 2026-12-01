@@ -20,52 +20,91 @@ const userId = () => String(sessionService.getUser()?.id ?? '');
 const axiosClient = axios.create({
   baseURL: API_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
-  // Gửi cookie (httpOnly) cùng request nếu backend thiết lập Set-Cookie.
+  // Always send HttpOnly sgu_refresh_token cookie on auth refresh/logout requests.
   withCredentials: true,
-  // Backend calls fail fast (Feign 2s/4s, gateway 3s); this cap only stops a dead
-  // connection from hanging the UI forever, while still allowing slow uploads.
   timeout: 60000,
 });
 
 /** Where an expired session sends the visitor, keeping a `?return=` target already on the page. */
 export const loginTarget = (location: { pathname: string; search: string }) => {
   const page = `${location.pathname}${location.search}`;
-  // A late 401 can fire while the visitor is already reading /login?return=…; that target must survive.
   const carried = location.pathname === '/login' ? new URLSearchParams(location.search).get('return') : null;
-  // Only a same-origin absolute path may come back: '//host' leaves the site and '/login…' would loop.
   const safe = (path: string | null): path is string =>
     !!path && path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/\\') && !path.startsWith('/login');
   const target = safe(carried) ? carried : safe(page) ? page : null;
   return target ? `/login?return=${encodeURIComponent(target)}` : '/login';
 };
 
-/** Clear both storage layers and send the visitor to login; shared by every expiry path. */
-const endSession = async () => {
+/** Clear session state without navigating (used for silent boot restore failures). */
+const clearLocalSession = async () => {
   sessionService.clearSession();
   hooks?.expired();
   try { await persistorRef?.purge(); } catch { /* Session is already cleared. */ }
+};
+
+/** Clear both storage layers and send the visitor to login; shared by every active expiry path. */
+const endSession = async () => {
+  await clearLocalSession();
   if (!sessionService.getToken()) {
-    // A hard navigation drops router state, so carry the page along as a validated query parameter.
     window.location.assign(loginTarget(window.location));
   }
 };
 
-export const refreshSession = createTokenRefresh(async (refreshToken: string): Promise<LoginResponse> => {
+const executeRefresh = async (expectedVersion: number, silent: boolean): Promise<LoginResponse> => {
   try {
-    const response = await axios.post<LoginResponse>(`${API_BASE_URL}/auth/users/refresh`, { token: refreshToken }, { timeout: 15000 });
+    const response = await axios.post<LoginResponse>(
+      `${API_BASE_URL}/auth/users/refresh`,
+      {},
+      { withCredentials: true, timeout: 15000 },
+    );
     const result = response.data?.result;
-    if (response.data?.code !== 1000 || !result?.token || !result.refreshToken || !result.user?.id) throw new Error('Phản hồi làm mới phiên không hợp lệ');
+    if (response.data?.code !== 1000 || !result?.token || !result.user?.id) {
+      throw new Error('Phản hồi làm mới phiên không hợp lệ');
+    }
     // A response for an old account must not restore a session after logout/login.
-    if (sessionService.getRefreshToken() !== refreshToken) throw new Error('Phiên đăng nhập đã thay đổi');
-    sessionService.setSession(result.token, result.refreshToken, result.user);
+    if (sessionService.getVersion() !== expectedVersion) {
+      throw new Error('Phiên đăng nhập đã thay đổi');
+    }
+    sessionService.setSession(result.token, result.user);
     hooks?.refreshed(result);
     return response.data;
   } catch (error) {
     const rejected = !axios.isAxiosError(error) || [400, 401, 403].includes(error.response?.status ?? 0);
-    if (rejected && sessionService.getRefreshToken() === refreshToken) await endSession();
+    if (rejected && sessionService.getVersion() === expectedVersion) {
+      if (silent) await clearLocalSession();
+      else await endSession();
+    }
     throw error;
   }
+};
+
+export const refreshSession = createTokenRefresh(async (): Promise<LoginResponse> => {
+  const expectedVersion = sessionService.getVersion();
+  return executeRefresh(expectedVersion, false);
 });
+
+let pendingBootRestore: Promise<boolean> | null = null;
+
+/** Silently restore an in-memory access token from the HttpOnly refresh cookie on app boot. */
+export const restoreSession = (): Promise<boolean> => {
+  if (sessionService.getToken()) return Promise.resolve(true);
+  if (pendingBootRestore) return pendingBootRestore;
+  const attempt = async () => {
+    if (sessionService.getToken()) return true;
+    const expectedVersion = sessionService.getVersion();
+    try {
+      await executeRefresh(expectedVersion, true);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  pendingBootRestore = (locks ? locks.request('sgu-auth-refresh', attempt) : attempt()).finally(() => {
+    pendingBootRestore = null;
+  });
+  return pendingBootRestore;
+};
 
 axiosClient.interceptors.request.use((config: SessionRequest) => {
   if (!publicAuth.test(config.url ?? '')) {
@@ -75,8 +114,6 @@ axiosClient.interceptors.request.use((config: SessionRequest) => {
     if (token) config.headers.set('Authorization', `Bearer ${token}`);
     else config.headers.delete('Authorization');
   }
-  // Public auth routes keep a caller-provided Authorization header (Google ID token);
-  // no session token is attached to them, so a stale login can never leak in.
   return config;
 });
 
@@ -86,11 +123,7 @@ axiosClient.interceptors.response.use(response => response.data, async error => 
   request._retry = true;
   const usedToken = request._sessionToken;
   const currentToken = sessionService.getToken();
-  const refreshToken = sessionService.getRefreshToken();
-  if (!usedToken || !currentToken || !refreshToken || request._sessionUserId !== userId()) {
-    // An expired access token without a refresh token can never recover; end it instead of looping errors.
-    // A request that never had a session stays a guest: the route guard owns that redirect.
-    if (usedToken && usedToken === currentToken && !refreshToken && request._sessionUserId === userId()) await endSession();
+  if (!usedToken || !currentToken || request._sessionUserId !== userId()) {
     throw error;
   }
   // Late 401s can arrive after another request has already refreshed the same session.
@@ -98,9 +131,7 @@ axiosClient.interceptors.response.use(response => response.data, async error => 
     const latest = sessionService.getToken();
     if (!latest || request?._sessionUserId !== userId()) throw error;
     if (latest !== usedToken) return latest;
-    const latestRefresh = sessionService.getRefreshToken();
-    if (!latestRefresh) throw error;
-    return (await refreshSession(latestRefresh)).result.token;
+    return (await refreshSession(usedToken)).result.token;
   }
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
   const token = currentToken !== usedToken ? currentToken : locks

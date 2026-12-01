@@ -68,11 +68,9 @@ export const registerService = async (data: RegisterRequest) => {
   }
 };
 
-export const logoutService = async (token: string, refreshToken?: string): Promise<void> => {
-  // A missing access token must not skip revoking a refresh token that is still valid.
-  if (!token && !refreshToken) return;
-  // Revoke the captured tokens only; local logout must not wait on the server.
-  await axiosClient.post('/auth/users/logout', { token: token || undefined, refreshToken }, { timeout: 5000 });
+export const logoutService = async (token?: string): Promise<void> => {
+  // Browser sends the HttpOnly sgu_refresh_token cookie automatically via withCredentials: true.
+  await axiosClient.post('/auth/users/logout', token ? { token } : {}, { timeout: 5000 });
 };
 
 export const changePW = async (data: ChangePWReq): Promise<ApiResponse> => {
@@ -86,9 +84,13 @@ export const getReviewsByTour = (
   return axiosClient.get(`/auth/reviews/tour/${id}`, { params: query });
 };
 
-export const getAllReviews = (query?: ListQuery): Promise<ApiResponse<TourReviewsResponse[]>> => {
-  return axiosClient.get(`/auth/reviews/list`, { params: listPageParams(query) });
+export const getAllReviews = (query?: ListQuery & { tourId?: number }): Promise<ApiResponse<TourReviewsResponse[]>> => {
+  return axiosClient.get(`/auth/reviews/list`, { params: { ...listPageParams(query), tourId: query?.tourId } });
 };
+
+export const updateReviewModeration = (
+  id: number, status: 'APPROVED' | 'HIDDEN', expectedStatus: import('@/types/comment').ReviewModerationStatus,
+): Promise<ApiResponse<void>> => axiosClient.patch(`/auth/reviews/${id}/moderation`, { status, expectedStatus });
 
 export const createReview = (data: CreateCommentRequest): Promise<ApiResponse<ReviewResponse>> => {
   return axiosClient.post('/auth/reviews', data);
