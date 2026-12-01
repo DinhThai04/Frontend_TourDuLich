@@ -9,6 +9,8 @@ export interface UserResponse {
   permissions: Permission[];
 }
 
+export type ReviewModerationStatus = 'PENDING' | 'APPROVED' | 'HIDDEN';
+
 export interface ReviewResponse {
   id: number;
   tourId: number;
@@ -16,6 +18,7 @@ export interface ReviewResponse {
   content: string;
   rating: number;
   createdAt: string;
+  moderationStatus?: ReviewModerationStatus;
 }
 
 export interface CreateCommentRequest {

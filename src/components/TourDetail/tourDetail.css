@@ -45,3 +45,38 @@
     font-size: 0.625rem;
   }
 }
+
+.tour-detail-container { max-width: 1232px; margin-inline: auto; }
+.tour-detail-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; color: #52665f; font-size: 13px; }
+.tour-detail-breadcrumb a { color: #176258; font-weight: 600; }
+.tour-detail-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px 24px; }
+.tour-detail-grid > * { min-width: 0; }
+.tour-detail-intro { margin-bottom: 12px; }
+.tour-detail-intro span { color: #176258; font-size: 13px; font-weight: 600; }
+.tour-detail-intro h1 { margin: 4px 0 0; color: #193932; font-size: clamp(22px,2vw,30px); line-height: 1.24; font-weight: 700; }
+.tour-detail-schedule, .tour-detail-booking, #tong-quan-tour { scroll-margin-top: 96px; }
+.tour-detail-schedule h2 { margin: 0 0 10px; color: #153a35; font-size: 19px; font-weight: 650; }
+.tour-detail-section-nav { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 9px 0; border-bottom: 1px solid #dce7e2; }
+.tour-detail-section-nav a { padding-block: 5px; color: #176258; font-weight: 600; }
+.tour-detail-section-nav a:hover { text-decoration: underline; }
+.tour-detail-page .tour-gallery { margin-bottom: 0; }
+.tour-detail-back-to-booking { display: inline-block; margin-top: 12px; color: #176258; font-weight: 650; }
+.tour-detail-back-to-booking:hover { text-decoration: underline; }
+@media (max-width: 991px) {
+  .tour-detail-main-column, .tour-detail-side-column { display: contents; }
+  .tour-detail-description { grid-row: 4; }
+}
+@media (min-width: 992px) {
+  .tour-detail-page { padding-inline: 28px; }
+  .tour-detail-grid { grid-template-columns: minmax(0,1.85fr) minmax(340px,1fr); align-items: start; }
+  .tour-detail-main-column, .tour-detail-side-column { display: grid; min-width: 0; gap: 20px; }
+  .tour-detail-main-column > *, .tour-detail-side-column > * { min-width: 0; }
+  .tour-detail-page .tour-gallery { grid-template-columns: minmax(0,3fr) minmax(100px,1fr); }
+  .tour-detail-page .tour-gallery-main { grid-column: 1; grid-row: 1; height: 324px; }
+  .tour-detail-page .tour-gallery-thumbnails { grid-column: 2; grid-row: 1; height: 324px; }
+  .tour-detail-page .tour-gallery-thumbnails button { min-height: 0; height: auto; flex: 1; }
+  .tour-detail-page .tour-gallery-thumbnails button:first-child { display: none; }
+  .tour-detail-page .tour-gallery:not(:has(.tour-gallery-thumbnails button:nth-child(2))) { grid-template-columns: minmax(0,1fr); }
+  .tour-detail-page .tour-gallery:not(:has(.tour-gallery-thumbnails button:nth-child(2))) .tour-gallery-thumbnails { display: none; }
+  .tour-detail-schedule .tour-calendar-label { font-size: 10px !important; }
+}

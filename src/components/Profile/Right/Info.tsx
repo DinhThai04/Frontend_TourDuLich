@@ -180,13 +180,6 @@ const Info = () => {
 
         <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-[#E5E7EB] pt-5">
           <Button
-            icon={<LockOutlined />}
-            onClick={() => setOpenModal(true)}
-            className="!h-[40px] !rounded-[10px] !border-[#1F7A6E] !text-[#1F7A6E] hover:!bg-[#E6F4F1]"
-          >
-            Đổi mật khẩu
-          </Button>
-          <Button
             type="primary"
             htmlType="submit"
             icon={<SaveOutlined />}
@@ -203,6 +196,16 @@ const Info = () => {
         </div>
       </Form>
 
+      <section aria-labelledby="profile-security" className="mt-6 border-t border-[#E5E7EB] pt-5">
+        <h2 id="profile-security" className="m-0 text-base font-semibold text-[#1F2937]">Bảo mật tài khoản</h2>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#E5E7EB] p-4">
+          <div>
+            <strong className="text-sm">Mật khẩu đăng nhập</strong>
+            <p className="mb-0 mt-1 text-sm text-[#6B7280]">Sau khi đổi mật khẩu, bạn cần đăng nhập lại.</p>
+          </div>
+          <Button icon={<LockOutlined />} onClick={() => setOpenModal(true)}>Đổi mật khẩu</Button>
+        </div>
+      </section>
       <ModalChangePW visible={openModal} onClose={() => setOpenModal(false)} />
     </div>
   );

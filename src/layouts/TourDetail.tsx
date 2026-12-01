@@ -2,9 +2,9 @@ import AdditionalInfo from '@/components/TourDetail/AdditionalInfo';
 import Schedule from '@/components/TourDetail/Schedule';
 import TourDetailCard from '@/components/TourDetail/TourDetailCard';
 import TourImages from '@/components/TourDetail/TourImage';
-import { Alert, Button, Row, Col, Skeleton, Typography } from 'antd';
+import { Alert, Button, Skeleton, Typography } from 'antd';
 import { lazy, useEffect, useRef, useState, useCallback } from 'react';
-import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { getTourById, getTourDepartureById } from '@/services/tourServices';
 import type { ITour, ITourDeparture } from '@/types/Tour';
 import DeferredSection from '@/components/Share/DeferredSection';
@@ -40,7 +40,9 @@ export default function TourDetail() {
   useEffect(() => {
     if (dataDetailtour?.id !== Number(id)) return;
     if (hash === '#lich-khoi-hanh') scheduleRef.current?.scrollIntoView({ block: 'start' });
-    if (hash === '#lich-trinh') document.getElementById('lich-trinh')?.scrollIntoView({ block: 'start' });
+    if (['#tong-quan-tour', '#lich-trinh', '#danh-gia', '#dat-tour'].includes(hash)) {
+      document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
+    }
   }, [dataDetailtour, hash, id, key]);
 
   const scrollToSchedule = () => {
@@ -106,73 +108,80 @@ export default function TourDetail() {
 
   return (
     <div className="tour-detail-page">
-      <Row justify="center">
-        <Col xs={24} md={22} lg={22} xl={20} xxl={16}>
-          <Title level={4} style={{ marginBottom: 24, fontWeight: 700, padding: '0 12px' }}>
-            {dataDetailtour?.tourTitle}
-          </Title>
-
-          <Row gutter={24}>
-            <Col xs={24} lg={15}>
-              {dataDetailtour && <TourImages imageIds={dataDetailtour.imageIds} />}
-              <div id="lich-khoi-hanh" ref={scheduleRef} style={{ scrollMarginTop: 96 }}>
-                <Schedule
-                  key={dataDetailtour.id}
-                  tourData={dataDetailtour}
-                  selectedDepartureId={selectedDepartureId}
-                  selectedDeparture={selectedDeparture}
-                  departureLoading={departureLoading}
-                  partySize={partySize}
-                  onSelectDepartureId={handleSelectDeparture}
-                />
-              </div>
-              <AdditionalInfo tour={dataDetailtour} />
+      <div className="tour-detail-container">
+        <nav className="tour-detail-breadcrumb" aria-label="Điều hướng tour">
+          <Link to="/tours">Tour du lịch</Link><span aria-hidden="true">/</span>
+          <span aria-current="page">{dataDetailtour.tourProgram}</span>
+        </nav>
+        <div className="tour-detail-grid">
+          <div className="tour-detail-main-column">
+            <div className="tour-detail-gallery-area">
+              <TourImages key={dataDetailtour.id} imageIds={dataDetailtour.imageIds} />
+            </div>
+            <div className="tour-detail-description">
+              <nav className="tour-detail-section-nav" aria-label="Nội dung tour">
+                <a href="#tong-quan-tour">Tổng quan</a>
+                <a href="#lich-trinh">Lịch trình</a>
+                <a href="#lich-khoi-hanh">Ngày khởi hành</a>
+                <a href="#danh-gia">Đánh giá</a>
+              </nav>
+              <section id="tong-quan-tour"><AdditionalInfo tour={dataDetailtour} /></section>
               <DeferredSection id="lich-trinh" height={240} label="lịch trình"><Itinerary tourId={dataDetailtour.id} /></DeferredSection>
-            </Col>
-
-            <Col xs={24} lg={9}>
-              <div
-                style={{
-                  position: 'sticky',
-                  top: 88,
-                  alignSelf: 'flex-start',
-                }}
-              >
-                <TourDetailCard
-                  tourData={dataDetailtour}
-                  selectedDeparture={selectedDeparture}
-                  departureLoading={departureLoading}
-                  party={party}
-                  onPartyChange={setParty}
-                  onSelectDeparture={scrollToSchedule}
-                  onBook={() => navigate(bookingLink)}
-                />
-              </div>
-            </Col>
-          </Row>
-          <div className="mt-8">
-            <DeferredSection height={400} label="đánh giá tour"><Comment /></DeferredSection>
+            </div>
           </div>
-          <Title
-            id="tour-tuong-tu"
-            className="scroll-mt-24"
-            level={3}
-            style={{
-              marginTop: 48,
-              marginBottom: 24,
-              fontWeight: 700,
-              textAlign: 'center',
-              color: '#153a35',
-            }}
-          >
-            Những hành trình khác
-          </Title>
+          <aside className="tour-detail-side-column" aria-label="Đặt tour">
+            <section className="tour-detail-booking" id="dat-tour" aria-labelledby="tour-detail-title">
+              <div className="tour-detail-intro">
+                {dataDetailtour.destinationCity?.city && <span>{dataDetailtour.destinationCity.city}</span>}
+                <h1 id="tour-detail-title">{dataDetailtour.tourTitle}</h1>
+              </div>
+              <TourDetailCard
+                tourData={dataDetailtour}
+                selectedDeparture={selectedDeparture}
+                departureLoading={departureLoading}
+                party={party}
+                onPartyChange={setParty}
+                onSelectDeparture={scrollToSchedule}
+                onBook={() => navigate(bookingLink)}
+              />
+            </section>
+            <div className="tour-detail-schedule" id="lich-khoi-hanh" ref={scheduleRef}>
+              <h2>Chọn lịch khởi hành</h2>
+              <Schedule
+                key={dataDetailtour.id}
+                tourData={dataDetailtour}
+                selectedDepartureId={selectedDepartureId}
+                selectedDeparture={selectedDeparture}
+                departureLoading={departureLoading}
+                partySize={partySize}
+                onSelectDepartureId={handleSelectDeparture}
+              />
+              {selectedDeparture && <a className="tour-detail-back-to-booking" href="#dat-tour">Xem giá và đặt tour</a>}
+            </div>
+          </aside>
+        </div>
+        <section className="mt-8">
+          <DeferredSection id="danh-gia" height={400} label="đánh giá tour"><Comment /></DeferredSection>
+        </section>
+        <Title
+          id="tour-tuong-tu"
+          className="scroll-mt-24"
+          level={3}
+          style={{
+            marginTop: 48,
+            marginBottom: 24,
+            fontWeight: 700,
+            textAlign: 'center',
+            color: '#153a35',
+          }}
+        >
+          Những hành trình khác
+        </Title>
 
-          <DeferredSection height={260} label="tour tương tự">
-            <RelatedTours tourId={dataDetailtour.id} destination={dataDetailtour.destinationCity?.city} />
-          </DeferredSection>
-        </Col>
-      </Row>
+        <DeferredSection height={260} label="tour tương tự">
+          <RelatedTours tourId={dataDetailtour.id} destination={dataDetailtour.destinationCity?.city} />
+        </DeferredSection>
+      </div>
       <div className="tour-detail-mobile-bar">
         <div>
           <small>{selectedDeparture ? 'Giá người lớn' : 'Giá từ / khách'}</small>

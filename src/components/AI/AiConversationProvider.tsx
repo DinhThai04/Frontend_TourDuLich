@@ -35,9 +35,7 @@ export function AiConversationProvider({ children }: { children: ReactNode }) {
             if (jwtDecode<{ sub: string }>(current).sub !== jwtDecode<{ sub: string }>(stale).sub) return null;
           } catch { return null; }
           if (current !== stale) return current;
-          const refreshToken = sessionService.getRefreshToken();
-          if (!refreshToken) throw new AiClientError('LOGIN_REQUIRED');
-          try { return (await refreshSession(refreshToken)).result.token; }
+          try { return (await refreshSession(stale)).result.token; }
           catch (error) {
             if (!sessionService.getToken() || axios.isAxiosError(error) && [400, 401, 403].includes(error.response?.status ?? 0))
               throw new AiClientError('LOGIN_REQUIRED');
