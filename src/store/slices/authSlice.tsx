@@ -9,9 +9,9 @@ import { sessionService } from '@/services/sessionServices';
 import type { IUserUpdate, User } from '@/types/User';
 import { getUserById, updateAvt, updateProfile } from '@/services/userServices';
 
-/** localStorage owns the persisted session; every login path goes through this helper. */
-const persistSession = (result: { token: string; refreshToken: string; user: User }) => {
-  sessionService.setSession(result.token, result.refreshToken, result.user);
+/** sessionService owns the in-memory access token and non-sensitive user profile. */
+const persistSession = (result: { token: string; user: User }) => {
+  sessionService.setSession(result.token, result.user);
 };
 
 const initialState: AuthState = {
@@ -79,10 +79,11 @@ export const logoutUser = createAsyncThunk<void, void, { rejectValue: string }>(
   'auth/logoutUser',
   async (_, { rejectWithValue }) => {
     const token = sessionService.getToken() ?? '';
-    const refreshToken = sessionService.getRefreshToken() ?? undefined;
+    const hadSession = Boolean(token || sessionService.getUser());
     sessionService.clearSession();
+    if (!hadSession) return;
     try {
-      await logoutService(token, refreshToken);
+      await logoutService(token || undefined);
     } catch (err: unknown) {
       if (err instanceof Error) return rejectWithValue(err.message);
       return rejectWithValue('Đã xóa phiên đăng nhập trên thiết bị này; máy chủ chưa phản hồi.');
@@ -98,7 +99,11 @@ export const uploadProfile = createAsyncThunk(
       const response = await updateProfile(arg.data, arg.userId);
 
       if (response.code === 1000) {
-        sessionService.updateCurrentUser(arg.userId, { phone: response.result.phone, address: response.result.address });
+        sessionService.updateCurrentUser(arg.userId, {
+          phone: response.result.phone,
+          address: response.result.address,
+          dateOfBirth: response.result.dateOfBirth,
+        });
         // Re-read the server profile so menus/guards see the latest role and permissions.
         await thunkAPI.dispatch(refreshCurrentUser());
         return response.result;

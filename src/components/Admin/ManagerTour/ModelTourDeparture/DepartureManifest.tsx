@@ -1,30 +1,40 @@
-import { PhoneOutlined, EnvironmentOutlined } from '@ant-design/icons';
+import { PhoneOutlined, EnvironmentOutlined, DownloadOutlined } from '@ant-design/icons';
 import { assignDepartureVehicle, getAllVehicles, getTourById } from '@/services/tourServices';
 import AdminPickupAssignment from './AdminPickupAssignment';
 import { TripProgress, TripReportPanel } from './TripWorkflow';
 import { getTourGuideDirectory, type GuideOption } from '@/services/userServices';
-import { Alert, Button, Checkbox, DatePicker, Drawer, Modal, Empty, Input, Popconfirm, Select, Space, Spin, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, Checkbox, DatePicker, Drawer, Modal, Empty, Input, List, Popconfirm, Select, Space, Spin, Tabs, Tag, Typography, message } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import type { Dayjs } from 'dayjs';
 import { Link } from 'react-router-dom';
 import { AdminStatus } from '@/components/Admin/Shared/AdminStatus';
 import { AdminTable } from '@/components/Admin/Shared/AdminTable';
 import { formatAdminDatetime } from '@/components/Admin/Shared/adminDate';
-import { departureManifest, hasBoarded, tripPhaseLabel, type Attendance, type Manifest, type ManifestPassenger, type TripReport } from '@/services/departureManifest';
+import {
+  ASSIGNMENT_LABELS,
+  ATTENDANCE_LABELS,
+  INCIDENT_SEVERITY_LABELS,
+  INCIDENT_STATUS_LABELS,
+  PHASE_LABELS,
+} from '@/constants/hdvLabels';
+import {
+  departureManifest,
+  hasBoarded,
+  type Attendance,
+  type DepartureIncident,
+  type Manifest,
+  type ManifestPassenger,
+  type TripReport,
+} from '@/services/departureManifest';
 import type { ApiResponse } from '@/types/api';
 import { useApiQuery } from '@/hooks';
 import type { ITourDeparture } from '@/types/Tour';
 import { errorMessage } from '@/utils/errors';
 import { useHasPermission } from '@/config/useHasPermission';
 
-const attendanceLabel: Record<Attendance, string> = {
-  EXPECTED: 'Chờ điểm danh',
-  BOARDED: 'Đã lên xe',
-  NO_SHOW: 'Vắng mặt',
-  RETURNED: 'Đã trở về',
-  SEPARATED: 'Tách đoàn',
-  UNVERIFIED_RETURN: 'Chưa xác minh trở về',
-};
+const attendanceLabel: Record<Attendance, string> = Object.fromEntries(
+  Object.entries(ATTENDANCE_LABELS).map(([k, v]) => [k, v.label]),
+) as Record<Attendance, string>;
 
 export default function DepartureManifest({ departure, onClose, inline = false, tourTitle, initialPickupBookingId }: {
   departure: ITourDeparture; onClose: () => void; inline?: boolean; tourTitle?: string; initialPickupBookingId?: number;
@@ -47,7 +57,11 @@ export default function DepartureManifest({ departure, onClose, inline = false, 
   const [confirmReason, setConfirmReason] = useState('');
   const confirmLate = Date.now() >= new Date(`${departure.departureDate.slice(0, 19)}+07:00`).getTime() + 15 * 60_000
     || Date.now() >= new Date(`${departure.returnDate.slice(0, 19)}+07:00`).getTime();
-  const isAdmin = useHasPermission({ code: 'SGU_SUPER_ADMIN' });
+  const isAdmin = useHasPermission({ anyOf: ['DEPARTURES_OPERATE', 'TRIP_REPORTS_REVIEW'] });
+  const [incidents, setIncidents] = useState<DepartureIncident[]>([]);
+  const [resolvingIncident, setResolvingIncident] = useState<DepartureIncident | null>(null);
+  const [resolutionNote, setResolutionNote] = useState('');
+  const [exportingCsv, setExportingCsv] = useState(false);
   const [pickupBookingId, setPickupBookingId] = useState(isAdmin ? initialPickupBookingId : undefined);
   const [assignedVehicle, setAssignedVehicle] = useState(departure.operatingVehicleId ?? null);
   const [vehicle, setVehicle] = useState(departure.operatingVehicleId ?? null);
@@ -127,6 +141,9 @@ export default function DepartureManifest({ departure, onClose, inline = false, 
       if (response.code !== 1000) throw new Error(response.message || 'Chưa tải được liên hệ.');
       if (active) setPhones(response.result);
     }).catch(failure => { if (active) setContactError(errorMessage(failure, 'Chưa tải được liên hệ.')); });
+    departureManifest.incidents(id).then(response => {
+      if (active && response.code === 1000 && Array.isArray(response.result)) setIncidents(response.result);
+    }).catch(() => {});
     return () => { active = false; };
   }, [id]);
 
@@ -249,11 +266,19 @@ export default function DepartureManifest({ departure, onClose, inline = false, 
       <div>
         <Space wrap>
           <Typography.Title level={4} className="!mb-0 !text-[#14532d]">{tourTitle || loadedTitle || departure.tourCode || `Lịch #${id}`}</Typography.Title>
-          {phase && <AdminStatus tone={phase === 'COMPLETED' ? 'success' : (phase === 'AWAITING_CLOSEOUT' || phase === 'OVERDUE_UNCONFIRMED' || phase === 'INCIDENT') ? 'attention' : 'neutral'}>{tripPhaseLabel[phase]}</AdminStatus>}
+          {phase && <AdminStatus tone={PHASE_LABELS[phase].tone}>{PHASE_LABELS[phase].label}</AdminStatus>}
+          {manifest?.guideAssignmentStatus && (
+            <AdminStatus tone={ASSIGNMENT_LABELS[manifest.guideAssignmentStatus].tone}>
+              HDV: {ASSIGNMENT_LABELS[manifest.guideAssignmentStatus].label}
+            </AdminStatus>
+          )}
         </Space>
         <div className="mt-2">{(tourTitle || loadedTitle) && departure.tourCode && <Tag>{departure.tourCode}</Tag>}<Typography.Text type="secondary">
           {formatAdminDatetime(departure.departureDate)} → {formatAdminDatetime(departure.returnDate)}
         </Typography.Text></div>
+        {manifest?.guideAssignmentStatus === 'DECLINED' && manifest.guideDeclineReason && (
+          <Alert className="mt-2" showIcon type="error" message={`Hướng dẫn viên đã từ chối: ${manifest.guideDeclineReason}`} />
+        )}
       </div>
       {error && <Alert showIcon type="error" message={error} />}
       {!manifest && busy && <Spin />}
@@ -405,6 +430,86 @@ export default function DepartureManifest({ departure, onClose, inline = false, 
           </div> },
           { key: 'progress', label: 'Tiến độ lịch trình', children: <TripProgress id={id}
             editable={!isAdmin && !reportLocked && (phase === 'IN_PROGRESS' || phase === 'AWAITING_CLOSEOUT')} /> },
+          { key: 'incidents', label: `Sự cố (${incidents.length})`, children: <div className="space-y-3">
+            <List
+              dataSource={incidents}
+              rowKey="id"
+              locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có sự cố nào được ghi nhận." /> }}
+              renderItem={item => {
+                const sevMeta = INCIDENT_SEVERITY_LABELS[item.severity];
+                const stMeta = INCIDENT_STATUS_LABELS[item.status];
+                return (
+                  <List.Item
+                    actions={isAdmin && item.status !== 'RESOLVED' ? [
+                      ...(item.status === 'OPEN' ? [
+                        <Button key="ack" size="small" disabled={busy} onClick={async () => {
+                          setBusy(true);
+                          try {
+                            const res = await departureManifest.updateIncident(id, item.id, { status: 'ACKNOWLEDGED' });
+                            if (res.code !== 1000) throw new Error(res.message);
+                            const refreshed = await departureManifest.incidents(id);
+                            if (refreshed.code === 1000 && refreshed.result) setIncidents(refreshed.result);
+                            message.success('Đã tiếp nhận sự cố.');
+                          } catch (failure) {
+                            message.error(errorMessage(failure, 'Chưa cập nhật được sự cố.'));
+                          } finally { setBusy(false); }
+                        }}>Tiếp nhận</Button>,
+                      ] : []),
+                      <Button key="resolve" size="small" type="primary" disabled={busy} onClick={() => {
+                        setResolvingIncident(item);
+                        setResolutionNote(item.resolutionNote ?? '');
+                      }}>Xử lý xong</Button>,
+                    ] : undefined}
+                  >
+                    <div className="w-full space-y-1">
+                      <Space wrap>
+                        <strong>{item.title}</strong>
+                        {sevMeta && <AdminStatus tone={sevMeta.tone}>{sevMeta.label}</AdminStatus>}
+                        {stMeta && <AdminStatus tone={stMeta.tone}>{stMeta.label}</AdminStatus>}
+                      </Space>
+                      {item.createdAt && <div className="text-xs text-[#64748B]">{formatAdminDatetime(item.createdAt)}</div>}
+                      {item.description && <div className="text-sm text-[#475569]">{item.description}</div>}
+                      {item.resolutionNote && <div className="text-xs text-[#166534]">Hướng xử lý: {item.resolutionNote}</div>}
+                    </div>
+                  </List.Item>
+                );
+              }}
+            />
+            <Modal
+              title="Đánh dấu sự cố đã xử lý"
+              open={!!resolvingIncident}
+              onCancel={() => setResolvingIncident(null)}
+              footer={[
+                <Button key="cancel" onClick={() => setResolvingIncident(null)}>Hủy</Button>,
+                <Button key="save" type="primary" loading={busy} disabled={!resolutionNote.trim()} onClick={async () => {
+                  if (!resolvingIncident) return;
+                  setBusy(true);
+                  try {
+                    const res = await departureManifest.updateIncident(id, resolvingIncident.id, {
+                      status: 'RESOLVED',
+                      resolutionNote: resolutionNote.trim(),
+                    });
+                    if (res.code !== 1000) throw new Error(res.message);
+                    const refreshed = await departureManifest.incidents(id);
+                    if (refreshed.code === 1000 && refreshed.result) setIncidents(refreshed.result);
+                    setResolvingIncident(null);
+                    setResolutionNote('');
+                    message.success('Đã cập nhật xử lý sự cố.');
+                  } catch (failure) {
+                    message.error(errorMessage(failure, 'Chưa cập nhật được sự cố.'));
+                  } finally { setBusy(false); }
+                }}>Lưu</Button>,
+              ]}
+            >
+              <Input.TextArea
+                rows={3}
+                maxLength={500}
+                placeholder="Nhập ghi chú kết quả xử lý sự cố"
+                value={resolutionNote}
+                onChange={event => setResolutionNote(event.target.value)}
+              />
+            </Modal>
+          </div> },
           { key: 'report', label: 'Báo cáo chuyến', children: reportError
             ? <Alert type="error" showIcon message={reportError} />
             : report === undefined ? <Spin /> : <TripReportPanel id={id} report={report}
@@ -427,7 +532,34 @@ export default function DepartureManifest({ departure, onClose, inline = false, 
       </>}
     </Space>
   );
-  const reload = <Button onClick={() => void load()} disabled={busy}>Tải lại</Button>;
+  const handleExportCsv = async () => {
+    setExportingCsv(true);
+    try {
+      const blob = await departureManifest.exportCsv(id);
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `manifest-${id}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (failure) {
+      message.error(errorMessage(failure, 'Chưa xuất được danh sách CSV.'));
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+  const reload = (
+    <Space>
+      {isAdmin && (
+        <Button icon={<DownloadOutlined />} loading={exportingCsv} onClick={() => void handleExportCsv()}>
+          Xuất CSV
+        </Button>
+      )}
+      <Button onClick={() => void load()} disabled={busy}>Tải lại</Button>
+    </Space>
+  );
   return inline ? <section className="space-y-4">
     <div className="flex flex-wrap justify-between gap-3">
       <Button onClick={onClose}>Về danh sách chuyến</Button>{reload}

@@ -1,147 +1,114 @@
 # SGU Tour — Frontend
 
-## Giới thiệu
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Vite](https://img.shields.io/badge/Vite-7-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+[![Ant Design](https://img.shields.io/badge/Ant%20Design-5-0170FE?logo=antdesign&logoColor=white)](https://ant.design/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 
-SGU Tour là website đặt tour du lịch tại Việt Nam, phục vụ khách hàng tìm kiếm hành trình, lựa chọn lịch khởi hành, đặt chỗ và theo dõi thanh toán. Repository này cung cấp giao diện khách hàng và hệ thống quản trị, kết nối với các API của [SGU Tour Backend](https://github.com/DinhThai04/Backend_TourDuLich).
+**SGU Tour Frontend** là ứng dụng web đơn trang (SPA) cho hệ thống đặt tour và điều hành du lịch SGU Tour, kết nối trực tiếp tới [SGU Tour Backend](https://github.com/DinhThai04/Backend_TourDuLich) qua API Gateway và Socket.IO.
 
-Các chức năng chính:
+---
 
-- Khám phá điểm đến, tìm và lọc tour theo địa điểm, ngày khởi hành và ngân sách; xem lịch trình, giá và số chỗ còn lại.
-- Đăng ký, đăng nhập bằng tài khoản hoặc Google; quản lý thông tin cá nhân.
-- Nhập thông tin hành khách, đặt tour, xem hạn giữ chỗ, thanh toán VNPay sandbox và xem biên nhận.
-- Theo dõi lịch sử đặt tour, gửi yêu cầu dời lịch và phản hồi đề xuất từ đơn vị tổ chức.
-- Sử dụng trợ lý AI để tìm tour, tham khảo chính sách và tra cứu đơn đặt tour của tài khoản.
-- Quản trị tour, lịch trình, lịch khởi hành, giá, hình ảnh, tài khoản, vai trò, đánh giá và đối soát thanh toán theo quyền được cấp.
+## Phân hệ người dùng
 
-## Công nghệ
+- **Cổng Khách hàng (`/`, `/tours`, `/booking`, `/profile`):** Tìm kiếm & lọc tour theo điểm đến/ngân sách/ngày đi, chọn điểm đón, nhập địa chỉ hành chính Việt Nam phân cấp, đặt chỗ & thanh toán VNPay, quản lý lịch sử đơn, vé điện tử QR, yêu cầu dời lịch và trò chuyện với Trợ lý AI.
+- **Cổng Hướng dẫn viên — Guide Companion (`/van-hanh-chuyen`, alias `/guide`):** Theo dõi lịch dẫn đoàn, xác nhận/từ chối phân công, điểm danh hành khách (thủ công & quét QR), xác nhận khởi hành, cập nhật tiến độ lịch trình, báo cáo sự cố, nộp báo cáo sau chuyến và quản lý lịch bận.
+- **Cổng Điều hành viên (`/admin/operations`, `/admin/guides`):** Giám sát cảnh báo khởi hành, phân công xe & HDV, kiểm soát xung đột lịch/nghỉ phép, duyệt báo cáo chuyến và xuất danh sách đoàn CSV.
+- **Cổng Quản trị viên (`/admin/*`):** Quản lý toàn diện tour, lịch trình, lịch khởi hành, bảng giá, đơn đặt chỗ, hóa đơn, đối soát thanh toán, kiểm duyệt đánh giá, tài khoản/RBAC và nhật ký quản trị (`/admin/audit`).
 
-| Thành phần | Công nghệ | Vai trò |
+---
+
+## Công nghệ sử dụng
+
+| Nhóm | Công nghệ | Vai trò |
 |---|---|---|
-| Giao diện | React 19 | Xây dựng giao diện theo component |
-| Ngôn ngữ | TypeScript 5.8 | Khai báo kiểu dữ liệu và kiểm tra hợp đồng phía client |
-| Công cụ phát triển | Vite 7 | Dev server, xử lý tài nguyên và build ứng dụng |
-| Điều hướng | React Router 7 | Quản lý route khách hàng, tài khoản và quản trị |
-| Trạng thái | Redux Toolkit 2, React Redux 9, Redux Persist 6 | Quản lý trạng thái ứng dụng và cơ chế lưu trạng thái |
-| Thành phần giao diện | Ant Design 5 | Form, bảng, modal, lịch và thông báo |
-| Định dạng giao diện | Tailwind CSS 4, CSS | Bố cục, responsive, theme và chuyển động |
-| Gọi API | Axios 1 | HTTP client và xử lý phiên đăng nhập |
-| Đăng nhập | Google OAuth, jwt-decode 4 | Tích hợp Google Sign-In và đọc thông tin token phía client |
-| Thời gian thực | Socket.IO Client 4 | Nhận cập nhật đánh giá tour |
-| Ngày giờ | Day.js 1 | Xử lý và định dạng ngày tháng |
-| Trình chiếu và biểu tượng | React Slick, Ant Design Icons, Lucide React | Các dải nội dung và hệ thống biểu tượng |
-| Kiểm tra mã | ESLint 9, TypeScript, Node test runner | Lint, kiểm tra kiểu và chạy test |
-| Đóng gói và phục vụ | Docker, Nginx | Build image và phục vụ frontend trong hệ thống Compose |
+| **Core UI** | React 19, TypeScript 5.8, Vite 7 | Xây dựng giao diện, kiểm tra kiểu tĩnh và tối ưu bundle |
+| **UI & Styling** | Ant Design 5, Tailwind CSS 4, Lucide React | Hệ thống component, bảng/form quản trị và responsive layout |
+| **Routing & State** | React Router 7, Redux Toolkit 2 | Điều hướng theo vai trò (`PermissionGate`) và quản lý trạng thái |
+| **Networking & Auth** | Axios 1, Google OAuth, Socket.IO Client 4 | Gọi API với `withCredentials: true`, **HttpOnly Refresh Cookie** (không lưu refresh token trong `localStorage`), cập nhật realtime |
+| **Quality & Deploy** | ESLint 9, Node Test Runner, Docker + Nginx | Lint, kiểm thử tự động và đóng gói static build qua Nginx reverse proxy |
 
-Phiên bản dependency được khai báo trong [package.json](package.json) và khóa tại [package-lock.json](package-lock.json).
+---
 
-`overrides` trong package.json giữ `path-to-regexp` ở bản vá 8.4.0 cho `@ant-design/pro-layout`. Giữ cấu hình này khi cập nhật dependency cho đến khi thư viện cha sử dụng phiên bản đã vá tương ứng. Plugin Vite và Tailwind thuộc dependency phát triển; image Nginx chỉ chứa bản build tĩnh.
+## Khởi chạy nhanh
 
-## Khởi chạy
+### Cách 1: Chạy cùng toàn bộ hệ thống (Docker Compose)
 
-### Cách 1: Docker Compose
+Thực hiện theo hướng dẫn tại [Backend_TourDuLich — Khởi chạy nhanh](https://github.com/DinhThai04/Backend_TourDuLich#khởi-chạy-nhanh). Nginx sẽ phục vụ ứng dụng tại `http://localhost` và tự proxy `/api` cùng `/socket.io` tới backend trên cùng origin.
 
-Thực hiện [Khởi chạy — Cách 1 trong README backend](https://github.com/DinhThai04/Backend_TourDuLich#cách-1-chạy-toàn-bộ-bằng-docker-compose).
+### Cách 2: Chạy phát triển cục bộ (Vite Dev Server)
 
-### Cách 2: npm
-
-Yêu cầu Node.js `^20.19.0 || >=22.12.0`, npm và backend hoạt động qua gateway tại `http://localhost:8888`. Chạy tại thư mục `Frontend_TourDuLich`:
+Yêu cầu **Node.js 20+** và API Gateway đang chạy tại `http://localhost:8888`:
 
 ```bash
+cd Frontend_TourDuLich
 npm ci
 npm run dev
 ```
 
-Truy cập **http://localhost:5173**.
+Truy cập ứng dụng tại **`http://localhost:5173`**.
 
-## Cấu hình
+---
 
-Ứng dụng có các giá trị mặc định để phát triển tại localhost. Khi cần thay đổi, sao chép [.env.example](.env.example) thành `.env` tại thư mục frontend và chỉnh các biến tương ứng.
+## Cấu hình biến môi trường
 
-| Biến | Giá trị mặc định | Ý nghĩa |
+Ứng dụng có sẵn giá trị mặc định cho môi trường phát triển cục bộ. Khi cần tùy chỉnh, sao chép `.env.example` thành `.env`:
+
+| Biến | Mặc định | Mô tả |
 |---|---|---|
-| `VITE_API_URL` | `/api/v1` | Đường dẫn gốc của API; dev server proxy `/api` tới gateway 8888 |
-| `VITE_PAGE_SIZE` | `10` | Kích thước trang mặc định khi tìm và liệt kê tour |
-| `VITE_GOOGLE_CLIENT_ID` | Không đặt | Client ID để hiển thị và sử dụng Google Sign-In; phải khớp cấu hình auth_service |
-| `VITE_SOCKET_URL` | Cùng origin website, qua Vite proxy trong dev | Địa chỉ kết nối Socket.IO; chỉ ghi đè khi dùng địa chỉ triển khai khác |
-| `VITE_VNPAY_ALLOWED_HOSTS` | `sandbox.vnpayment.vn,pay.vnpayment.vn` | Danh sách host VNPay mà frontend cho phép chuyển hướng thanh toán |
+| `VITE_API_URL` | `/api/v1` | Đường dẫn gốc API (Vite dev server proxy `/api` tới `:8888`) |
+| `VITE_PAGE_SIZE` | `10` | Số lượng mục mặc định trên mỗi trang danh sách |
+| `VITE_GOOGLE_CLIENT_ID` | *(trống)* | Google OAuth Client ID (phải khớp với cấu hình `auth_service`) |
+| `VITE_SOCKET_URL` | *(cùng origin)* | URL kết nối Socket.IO khi triển khai tách domain |
+| `VITE_VNPAY_ALLOWED_HOSTS` | `sandbox.vnpayment.vn,pay.vnpayment.vn` | Danh sách host VNPay được phép chuyển hướng thanh toán |
 
-Vite đọc các biến `VITE_*` khi khởi động dev server hoặc build và đưa chúng vào mã phía trình duyệt. Sau khi đổi `.env`, khởi động lại dev server hoặc build lại ứng dụng. Chỉ đặt cấu hình công khai ở frontend; JWT signing key, Groq, Cloudinary và SMTP secret thuộc backend.
+> **Lưu ý:** Biến `VITE_*` được nhúng vào mã nguồn phía trình duyệt tại thời điểm build (`npm run build` / `docker build`); không lưu khóa bí mật trong các biến này.
 
-Proxy phát triển được khai báo trong [vite.config.ts](vite.config.ts). Khi thay địa chỉ website, cần đồng bộ return URL VNPay và OAuth origin tương ứng ở cấu hình backend/nhà cung cấp.
+---
 
-## Kiểm thử
+## Kiểm thử, Build & CI
 
 ```bash
-npm test
+# Kiểm tra quy tắc mã nguồn (ESLint)
 npm run lint
-npm audit
-```
 
-- `npm test`: chạy các bộ test bằng Node test runner, gồm xử lý phiên đăng nhập, quyền truy cập, hợp đồng dữ liệu, tìm kiếm, đặt tour và trợ lý AI.
-- `npm run lint`: kiểm tra quy tắc TypeScript/React bằng ESLint.
-- `npm audit`: đối chiếu dependency đã khóa với advisory registry; dùng thêm `npm audit --omit=dev` để xem riêng dependency runtime. Cần phân biệt cảnh báo công cụ build/lint với đường chạy thực tế của website.
+# Chạy toàn bộ bộ unit/contract tests
+npm test
 
-Các bài test này kiểm tra logic phía client; xác minh hành trình đặt tour và thanh toán cần thực hiện thêm với backend và môi trường sandbox.
-
-Trước khi commit, kiểm tra cả diff, file mới và nội dung đã stage. Các biến `VITE_*` xuất hiện trong mã build công khai; không sử dụng chúng để lưu API secret. Khi có Gitleaks, chạy `gitleaks git --pre-commit --staged --redact=100 .` để kiểm tra index và `gitleaks git --log-opts="--all" --redact=100 .` để kiểm tra lịch sử. Index rỗng không phải bằng chứng toàn bộ repository sạch.
-
-### Smoke test quản trị
-
-Chạy trên stack kiểm thử có dữ liệu mẫu. Đặt `SGU_BROWSER_BASE_URL`, `SGU_BROWSER_ADMIN_EMAIL`
-và `SGU_BROWSER_ADMIN_PASSWORD` cho tài khoản quản trị kiểm thử.
-
-- `node scripts/admin-api-smoke.cjs` kiểm tra API. Script tạo và dọn dữ liệu mẫu, đồng thời chỉnh rồi khôi phục một bảng giá.
-- `node scripts/browser-admin-regression.cjs` kiểm tra các thao tác trên trình duyệt. Cài Playwright bằng
-  `npm install --no-save --package-lock=false playwright` rồi chạy `npx playwright install chromium` trước khi chạy script.
-
-## Build
-
-```bash
+# Kiểm tra TypeScript và tạo bản build production (dist/)
 npm run build
-```
 
-Lệnh chạy kiểm tra TypeScript và tạo bản build trong `dist/`. Thư mục này chứa HTML, CSS, JavaScript và các tài nguyên tĩnh để phục vụ qua web server.
-
-Có thể kiểm tra bản build cục bộ bằng:
-
-```bash
+# Xem trước bản build cục bộ tại http://localhost:4173
 npm run preview
 ```
 
-Vite phục vụ `dist/` tại **http://localhost:4173**. Lệnh preview dùng để kiểm tra bản build, không thay thế web server triển khai và các API backend.
+Workflow [frontend-ci.yml](.github/workflows/frontend-ci.yml) tự động chạy `npm ci` → `npm run lint` → `npm run build` → `npm test` trên Node.js 20 cho mọi push và pull request.
 
-## Docker
-
-[Dockerfile](Dockerfile) sử dụng hai giai đoạn:
-
-1. **Node.js:** cài dependency từ lockfile, chạy build và tạo `dist/`.
-2. **Nginx:** phục vụ nội dung `dist/`, xử lý route SPA và proxy request tới backend.
-
-[nginx.conf](nginx.conf) chuyển `/api/` tới gateway và `/socket.io/` tới auth_service. Nhờ đó, website và API sử dụng cùng origin khi chạy bằng Compose. Container frontend được đặt trong mạng hệ thống thông qua Compose ở repository backend.
-
-Các biến Vite cần có ở **thời điểm build**. Compose truyền `GOOGLE_CLIENT_ID` thành build argument `VITE_GOOGLE_CLIENT_ID`; khi đổi client ID, cần build lại image frontend. Đặt biến môi trường cho container Nginx sau khi image đã build không thay đổi nội dung JavaScript đã tạo.
+---
 
 ## Cấu trúc mã nguồn
 
 ```text
 src/
-├── api/          # HTTP client và Socket.IO
-├── assets/       # Ảnh, logo và tài nguyên giao diện
-├── components/   # Thành phần giao diện theo tính năng
-├── config/       # Theme và quy tắc truy cập
-├── layouts/      # Bố cục trang và các luồng giao diện
-├── pages/        # Trang khách hàng, tài khoản và quản trị
-├── routes/       # Khai báo route và guard
-├── services/     # Hàm gọi API theo nghiệp vụ
-├── store/        # Redux store và slices
-├── types/        # Kiểu dữ liệu
-└── utils/        # Hàm xử lý dùng chung
+├── api/          # Cấu hình Axios (HttpOnly cookie refresh lock) & Socket.IO
+├── assets/       # Hình ảnh, logo và tài nguyên tĩnh
+├── components/   # Component theo tính năng (Admin, Profile, TourDetail, AI, ...)
+├── config/       # Theme, quyền truy cập (RBAC) và hằng số cấu hình
+├── constants/    # Nhãn hiển thị chuẩn hóa (HDV, trạng thái, danh mục)
+├── layouts/      # Bố cục trang chính
+├── pages/        # Trang Khách hàng, Hướng dẫn viên (Guide) và Quản trị (Admin)
+├── routes/       # Định tuyến, PermissionGate và alias điều hướng
+├── services/     # Tầng gọi API tách theo từng domain nghiệp vụ
+├── store/        # Redux Toolkit store và slices
+├── types/        # Định nghĩa TypeScript interfaces & DTOs
+└── utils/        # Tiện ích định dạng, phân trang và địa chỉ Việt Nam
 ```
+
+---
 
 ## Tài liệu liên quan
 
-- [Backend: khởi chạy và cấu hình](https://github.com/DinhThai04/Backend_TourDuLich)
-- [Kiến trúc hệ thống](https://github.com/DinhThai04/Backend_TourDuLich/blob/main/docs/PROJECT.md)
-- [Database và tài khoản trình diễn](https://github.com/DinhThai04/Backend_TourDuLich/blob/main/data_seed/README.md)
-- [Trợ lý AI](https://github.com/DinhThai04/Backend_TourDuLich/blob/main/ai_service/README.md)
-- [Email và n8n](https://github.com/DinhThai04/Backend_TourDuLich/blob/main/docs/mail/README.md)
+- **Backend & Kiến trúc hệ thống:** [Backend_TourDuLich](https://github.com/DinhThai04/Backend_TourDuLich)
+- **Cơ sở dữ liệu, ERD & Import 1 bước:** [data_seed/DATABASE.md](https://github.com/DinhThai04/Backend_TourDuLich/blob/feature/5-services-and-hdv/data_seed/DATABASE.md)
+- **Module Hướng dẫn viên & Điều hành:** [docs/HDV-OPERATIONS.md](https://github.com/DinhThai04/Backend_TourDuLich/blob/feature/5-services-and-hdv/docs/HDV-OPERATIONS.md)

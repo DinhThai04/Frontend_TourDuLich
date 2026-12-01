@@ -91,7 +91,7 @@ const UserTable: React.FC<Props> = ({
     {
       title: 'Vai trò',
       dataIndex: ['role', 'name'],
-      width: 120,
+      width: 156,
       responsive: ['md'],
       search: false,
       render: (_, record) => <Tag className="admin-role-tag">{record.role?.name?.replace(/^khách hàng$/i, 'Khách hàng') || '—'}</Tag>,
@@ -144,12 +144,11 @@ const UserTable: React.FC<Props> = ({
       tableLayout="fixed"
       pagination={adminPagination('tài khoản')}
       loading={loading}
-      toolBarRender={() => [
+      tableFilters={[
         <Input.Search
           key="search"
           placeholder="Tìm theo tên, email, SĐT..."
           allowClear
-          style={{ width: 230, maxWidth: '100%' }}
           value={keywordText}
           onChange={(e) => { setSearchKeyword(e.target.value); if (params.has('q')) setParams({}, { replace: true }); }}
         />,
@@ -166,7 +165,6 @@ const UserTable: React.FC<Props> = ({
               { value: 'LOCKED', label: 'Đã khóa' },
               { value: 'ARCHIVED', label: 'Đã lưu trữ' },
             ]}
-            style={{ width: 145 }}
           />
         ),
         onRoleFilterChange && roles.length > 0 && (
@@ -178,7 +176,6 @@ const UserTable: React.FC<Props> = ({
             placeholder="Vai trò"
             onChange={(value) => onRoleFilterChange(value ?? null)}
             options={roles.map((r) => ({ value: r.id, label: r.name }))}
-            style={{ width: 145 }}
           />
         ),
         (keywordText || statusFilter || roleFilter) && (

@@ -8,7 +8,7 @@ import AdminPageHeader from '../Shared/AdminPageHeader';
 import { adminInvoiceRows, paymentMethodLabel } from '@/utils/adminInvoices';
 import React, { useState } from 'react';
 import type { ProColumns } from '@ant-design/pro-components';
-import { Alert, Tag, Drawer, Descriptions, Button, DatePicker, Empty, Input, Select, Skeleton, Space, Typography } from 'antd';
+import { Alert, Tag, Drawer, Descriptions, Button, DatePicker, Empty, Input, Select, Skeleton, Typography } from 'antd';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '@/api/axios';
 import type { ApiResponse } from '@/types/api';
@@ -222,7 +222,7 @@ const ManagerInvoice: React.FC = () => {
         rowKey={row => String(row.invoice?.id ?? row.id)}
         search={false}
         pagination={adminPagination('hóa đơn')}
-        toolBarRender={() => [<Space key="filters" wrap>
+        tableFilters={<>
           <Input aria-label="Tìm hóa đơn" placeholder="Mã hóa đơn, mã đơn, tên khách…" allowClear value={keyword}
             onChange={event => setKeyword(event.target.value)} />
           <Select aria-label="Trạng thái hóa đơn" allowClear placeholder="Trạng thái" value={status}
@@ -235,7 +235,7 @@ const ManagerInvoice: React.FC = () => {
           {(keyword || status || method || range || focusedBooking) && <Button onClick={() => {
             setKeyword(''); setStatus(undefined); setMethod(undefined); setRange(null); setParams({});
           }}>Xóa lọc</Button>}
-        </Space>]}
+        </>}
       />
 
       <Drawer title={`Hóa đơn #${selectedBooking?.invoice?.id ?? ''}`} open={!!selectedBooking}

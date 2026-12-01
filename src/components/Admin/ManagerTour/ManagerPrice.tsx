@@ -1,20 +1,19 @@
-import RowActions from '../Shared/RowActions';
 import AdminPageHeader from '../Shared/AdminPageHeader';
-import { AdminProTable as ProTable } from '@/components/Admin/Shared/AdminTable';
+import { AdminTable } from '../Shared/AdminTable';
 import type { PriceFormValues } from '@/types/adminForms';
 import React, { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { PlusOutlined } from '@ant-design/icons';
-import { Button, Modal, message, Alert } from 'antd';
-import type { ProColumns } from '@ant-design/pro-components';
-import type { AddTourPriceRequest, ITourPrice } from '@/types/Tour';
-import { addPrice, getAllPrice, updateTourPrice } from '@/services/tourServices';
+import { Link, useSearchParams } from 'react-router-dom';
+import { EditOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { Alert, Button, Input, Modal, Select, Tooltip, message } from 'antd';
+import type { TableColumnsType } from 'antd';
+import type { AddTourPriceRequest, ITour, ITourPrice } from '@/types/Tour';
+import { addPrice, getAllPrice, getAllTours, updateTourPrice } from '@/services/tourServices';
 import AddPrice from './ModelPrice/AddPrice';
 import EditPrice from './ModelPrice/EditPrice';
 import { isApiSuccess } from '@/utils/apiResult';
 import { errorMessage } from '@/utils/errors';
 import { useApiQuery } from '@/hooks';
-import { formatCurrencyVND } from '@/utils';
+import { formatCurrencyVND, isListCapped, TOUR_LIST_CAP } from '@/utils';
 
 import { ALL_PERMISSIONS } from '@/config/permissions';
 import { useHasPermission } from '@/config/useHasPermission';
@@ -26,8 +25,10 @@ const ManagerPrice: React.FC = () => {
   const [openEdit, setOpenEdit] = useState(false);
   const [selectedTourPrice, setSelectedTourPrice] = useState<ITourPrice | null>(null);
 
-  // ===== QUYỀN =====
+  const [keyword, setKeyword] = useState('');
+  const [usage, setUsage] = useState<'linked' | 'unlinked'>();
   const canList = useHasPermission(ALL_PERMISSIONS.PRICE.GET_LIST);
+  const canViewTour = useHasPermission(ALL_PERMISSIONS.TOURS.GET_LIST);
   const canCreate = useHasPermission(ALL_PERMISSIONS.PRICE.CREATE);
   const canUpdate = useHasPermission(ALL_PERMISSIONS.PRICE.UPDATE);
 
@@ -39,6 +40,29 @@ const ManagerPrice: React.FC = () => {
     },
     { enabled: canList, onError: (msg) => message.error(msg) },
   );
+
+  const { data: tours, loading: loadingTours, error: toursError, refresh: refreshTours } = useApiQuery(async () => {
+    const res = await getAllTours();
+    if (!isApiSuccess(res)) throw new Error(res?.message || 'Không tải được tour áp dụng');
+    return res.result;
+  }, { enabled: canList });
+  const toursByPrice = new Map<number, ITour[]>();
+  for (const tour of tours ?? []) {
+    if (!tour.tourPrice?.id) continue;
+    const matches = toursByPrice.get(tour.tourPrice.id) ?? [];
+    matches.push(tour);
+    toursByPrice.set(tour.tourPrice.id, matches);
+  }
+  const completeTourList = !!tours && !toursError && !isListCapped(tours, TOUR_LIST_CAP);
+  const usageFilter = completeTourList || usage === 'linked' ? usage : undefined;
+  const term = keyword.trim().toLocaleLowerCase('vi');
+  const rows = data.filter(price => {
+    const linked = toursByPrice.get(price.id) ?? [];
+    return (!focusedId || String(price.id) === focusedId) &&
+      (!usageFilter || (usageFilter === 'linked' ? linked.length > 0 : linked.length === 0)) &&
+      (!term || `#${price.id}`.includes(term) || linked.some(tour =>
+        `${tour.tourTitle} ${tour.tourProgram}`.toLocaleLowerCase('vi').includes(term)));
+  });
 
   const handleAdd = async (values: PriceFormValues) => {
     if (!canCreate) {
@@ -97,72 +121,98 @@ const ManagerPrice: React.FC = () => {
     }
   };
 
-  const columns: ProColumns<ITourPrice>[] = [
+  const columns: TableColumnsType<ITourPrice> = [
+    { title: 'Mã giá', width: 88, render: (_, row) => <strong>#{row.id}</strong> },
     {
-      title: 'Mã combo',
-      key: 'index',
-      width: 96,
-      align: 'center',
-      render: (_, row) => `#${row.id}`,
+      title: 'Tour áp dụng',
+      render: (_, price) => {
+        const linked = toursByPrice.get(price.id) ?? [];
+        const firstTour = linked[0];
+        if (!firstTour) return <span className="admin-catalog-muted">
+          {loadingTours ? 'Đang tải…' : completeTourList ? 'Chưa gán tour' : 'Chưa có dữ liệu đối chiếu'}
+        </span>;
+        return (
+          <div className="admin-price-tour">
+            <Tooltip title={firstTour.tourTitle}>
+              {canViewTour ? <Link to={`/admin/tours/${firstTour.id}`}>{firstTour.tourTitle}</Link>
+                : <span>{firstTour.tourTitle}</span>}
+            </Tooltip>
+            {linked.length > 1 && <Tooltip title={linked.slice(1).map(tour => tour.tourTitle).join(' · ')}>
+              <span className="admin-price-tour-count">+{linked.length - 1} tour</span>
+            </Tooltip>}
+          </div>
+        );
+      },
     },
-    { title: 'Người lớn', dataIndex: 'adultPrice', render: (val) => formatCurrencyVND(Number(val)) },
-    { title: 'Trẻ em', dataIndex: 'childPrice', render: (val) => formatCurrencyVND(Number(val)) },
-    { title: 'Trẻ nhỏ', dataIndex: 'toddlerPrice', render: (val) => formatCurrencyVND(Number(val)) },
-    { title: 'Em bé', dataIndex: 'infantPrice', render: (val) => formatCurrencyVND(Number(val)) },
-    {
-      title: 'Phụ thu phòng đơn',
-      dataIndex: 'singleSupplementPrice',
-      render: (val) => formatCurrencyVND(Number(val)),
-    },
-    {
-      title: 'Hành động',
-      key: 'actions',
-      width: 150,
-      search: false,
-      render: (_, record) => canUpdate && <RowActions subject={`bảng giá #${record.id}`} items={[
-        { key: 'edit', label: 'Sửa', onClick: () => { setSelectedTourPrice(record); setOpenEdit(true); } },
-      ]} />,
-    },
+    ...([
+      ['Người lớn', 'adultPrice'],
+      ['Trẻ em', 'childPrice'],
+      ['Trẻ nhỏ', 'toddlerPrice'],
+      ['Em bé', 'infantPrice'],
+      ['Phụ thu phòng đơn', 'singleSupplementPrice'],
+    ] as const).map(([title, dataIndex]) => ({
+      title, dataIndex, align: 'right' as const, className: 'admin-price-money',
+      render: (amount: number) => formatCurrencyVND(Number(amount)),
+    })),
+    ...(canUpdate ? [{
+      title: 'Thao tác', width: 84, render: (_: unknown, price: ITourPrice) =>
+        <Button type="link" size="small" icon={<EditOutlined />} aria-label={`Sửa bảng giá #${price.id}`}
+          onClick={() => { setSelectedTourPrice(price); setOpenEdit(true); }}>Sửa</Button>,
+    }] : []),
   ];
 
-  // Không có quyền xem danh sách
-  if (!canList) {
-    return <div>Bạn không có quyền quản lý giá tour.</div>;
-  }
+  if (!canList) return <Alert type="warning" showIcon message="Bạn không có quyền quản lý giá tour." />;
 
   return (
-    <div className="admin-dashboard">
-      <AdminPageHeader title="Bảng giá" description="Quản lý giá theo nhóm hành khách." />
-      {loadError && (
-        <Alert type="error" showIcon style={{ marginBottom: 16 }} message={loadError} />
-      )}
-      {focusedId && <Alert showIcon className="mb-4" message={`Bảng giá #${focusedId}`}
+    <div className="admin-dashboard admin-catalog-page">
+      <AdminPageHeader title="Quản lý combo giá" />
+      {loadError && <Alert type="error" showIcon message={loadError} />}
+      {toursError && <Alert type="warning" showIcon message="Chưa tải được tour áp dụng. Vẫn có thể tìm theo mã giá." />}
+      {!toursError && isListCapped(tours, TOUR_LIST_CAP) && <Alert type="info" showIcon
+        message={`Cột Tour áp dụng tra cứu trong ${TOUR_LIST_CAP} tour mới nhất.`} />}
+      {focusedId && <Alert showIcon message={`Bảng giá #${focusedId}`}
         action={<Button size="small" onClick={() => setParams({}, { replace: true })}>Xem tất cả</Button>} />}
-      <ProTable<ITourPrice>
-        columns={columns}
-        rowKey="id"
-        dataSource={focusedId ? data.filter(item => String(item.id) === focusedId) : data}
-        loading={loading}
-        search={false}
-        headerTitle="Danh sách combo giá"
-        toolBarRender={() => [
-          canCreate && (
-            <Button
-              key="create"
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => setOpenAdd(true)}
-            >
-              Thêm mới
-            </Button>
-          ),
-        ]}
-        pagination={{ pageSize: 5 }}
-      />
+      <AdminTable className="admin-price-table" columns={columns} rowKey="id" dataSource={rows} loading={loading}
+        size="small" locale={{ emptyText: 'Không tìm thấy bảng giá phù hợp.' }}
+        filterKey={JSON.stringify([term, usageFilter, focusedId])}
+        tableTitle="Danh sách combo giá"
+        tableActions={<>
+          <Button icon={<ReloadOutlined />} aria-label="Tải lại bảng giá" loading={loading || loadingTours}
+            onClick={() => void Promise.all([refresh(), refreshTours()])} />
+          {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpenAdd(true)}>Thêm bảng giá</Button>}
+        </>}
+        tableFilters={<>
+        <Input allowClear aria-label="Tìm theo mã giá, mã hoặc tên tour" placeholder="Tìm mã giá hoặc tên tour…"
+          prefix={<SearchOutlined />} value={keyword}
+          onChange={event => setKeyword(event.target.value)} />
+        <Select aria-label="Phạm vi áp dụng" placeholder="Phạm vi áp dụng" allowClear
+          value={usageFilter}
+          onChange={setUsage}
+          disabled={!tours || !!toursError}
+          options={[
+            { value: 'linked', label: 'Đã gán tour' },
+            { value: 'unlinked', label: 'Chưa gán tour', disabled: !completeTourList },
+          ]} />
+        </>} />
 
-      {/* Modal Add */}
+      <div className="admin-price-notes">
+        <section>
+          <h2>Quy tắc giá</h2>
+          <ul>
+            <li>Nhập giá bằng đồng Việt Nam, dưới dạng số nguyên, tối đa 9.999.999.999 đ.</li>
+            <li>Giá người lớn phải lớn hơn 0. Các mức giá còn lại có thể bằng 0.</li>
+          </ul>
+        </section>
+        <section>
+          <h2>Áp dụng bảng giá</h2>
+          <p>Chọn combo khi thêm hoặc sửa tour. Khi nhiều tour dùng chung một combo, hãy xem cột Tour áp dụng trước khi sửa giá.</p>
+        </section>
+      </div>
+
       <Modal
-        title="Thêm giá"
+        title="Thêm bảng giá"
+        className="admin-price-modal"
+        width={600}
         open={openAdd}
         onCancel={() => setOpenAdd(false)}
         footer={null}
@@ -172,9 +222,10 @@ const ManagerPrice: React.FC = () => {
         <AddPrice onSubmit={handleAdd} />
       </Modal>
 
-      {/* Modal Edit */}
       <Modal
-        title="Chỉnh sửa giá"
+        title="Chỉnh sửa bảng giá"
+        className="admin-price-modal"
+        width={600}
         open={openEdit}
         onCancel={() => {
           setOpenEdit(false);

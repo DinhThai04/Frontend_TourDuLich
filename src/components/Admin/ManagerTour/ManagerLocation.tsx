@@ -1,12 +1,11 @@
-import RowActions from '../Shared/RowActions';
 import AdminPageHeader from '../Shared/AdminPageHeader';
+import { AdminTableToolbar } from '../Shared/AdminTable';
+import AdminPagination from '../Shared/AdminPagination';
 import { AdminStatus } from '../Shared/AdminStatus';
-import { AdminProTable as ProTable } from '@/components/Admin/Shared/AdminTable';
 import type { LocationFormValues } from '@/types/adminForms';
 import React, { useState } from 'react';
-import { Button, Input, message, Modal, Image, Alert } from 'antd'; // Thêm Image, Tag
-import type { ProColumns } from '@ant-design/pro-components';
-import { PlusOutlined, FileImageOutlined } from '@ant-design/icons';
+import { Alert, Button, Empty, Image, Input, Modal, Select, Spin, message } from 'antd';
+import { EditOutlined, EnvironmentOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import EditLocation from './ModelLocation/Editlocation';
 import AddLocation from './ModelLocation/AddLocation';
 import type { AddLocationRequest, ILocation } from '@/types/Tour';
@@ -17,6 +16,18 @@ import { useApiQuery } from '@/hooks';
 import { ALL_PERMISSIONS as P } from '@/config/permissions';
 import { useHasPermission } from '@/config/useHasPermission';
 
+const PAGE_SIZE = 6;
+
+function LocationPhoto({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="admin-location-photo">
+      {src && !failed ? <Image src={src} alt="" loading="lazy" onError={() => setFailed(true)} />
+        : <EnvironmentOutlined aria-hidden />}
+    </div>
+  );
+}
+
 const ManagerLocation: React.FC = () => {
   const canCreate = useHasPermission(P.LOCATIONS.CREATE);
   const canUpdate = useHasPermission(P.LOCATIONS.UPDATE);
@@ -26,14 +37,18 @@ const ManagerLocation: React.FC = () => {
     return res.result;
   });
   const [searchCity, setSearchCity] = useState('');
+  const [locationType, setLocationType] = useState<string>();
+  const [page, setPage] = useState(1);
   const [openAdd, setOpenAdd] = useState(false);
   const [openEdit, setOpenEdit] = useState(false);
   const [editingDest, setEditingDest] = useState<ILocation | null>(null);
 
-  // Filter dữ liệu
-  const filteredData = data.filter((d) => d.city.toLowerCase().includes(searchCity.toLowerCase()));
+  const filteredData = data.filter(location =>
+    (!locationType || location.type === locationType) &&
+    location.city.toLocaleLowerCase('vi').includes(searchCity.trim().toLocaleLowerCase('vi')));
+  const visiblePage = Math.min(page, Math.max(1, Math.ceil(filteredData.length / PAGE_SIZE)));
+  const locations = filteredData.slice((visiblePage - 1) * PAGE_SIZE, visiblePage * PAGE_SIZE);
 
-  // --- XỬ LÝ THÊM MỚI (Dùng FormData) ---
   const handleAdd = async (values: LocationFormValues) => {
     const image = values.img?.[0]?.originFileObj;
     if (!image) { message.error('Vui lòng chọn ảnh địa điểm'); return; }
@@ -60,7 +75,6 @@ const ManagerLocation: React.FC = () => {
     }
   };
 
-  // --- XỬ LÝ CẬP NHẬT (Dùng FormData) ---
   const handleEdit = async (values: LocationFormValues) => {
     if (!editingDest) return;
 
@@ -88,114 +102,56 @@ const ManagerLocation: React.FC = () => {
     }
   };
 
-  const columns: ProColumns<ILocation>[] = [
-    { title: 'Tên thành phố', dataIndex: 'city' },
-    {
-      title: 'Loại',
-      dataIndex: 'type',
-      render: (_, record) => (
-        <AdminStatus tone={record.type === 'DESTINATION' ? 'info' : 'neutral'}>{record.type === 'DESTINATION' ? 'Điểm đến' : 'Điểm khởi hành'}</AdminStatus>
-      ),
-    },
-    // --- CỘT ẢNH MỚI ---
-    {
-      title: 'Hình ảnh',
-      dataIndex: 'img',
-      key: 'img',
-      search: false, // Không search theo ảnh
-      render: (_, record) =>
-        record.img ? (
-          <Image
-            width={80}
-            height={42}
-            src={record.img}
-            style={{ objectFit: 'cover', borderRadius: 4 }}
-            placeholder={<Image preview={false} src={record.img} width={80} />}
-          />
-        ) : (
-          <div
-            style={{
-              width: 80,
-              height: 42,
-              background: '#f0f0f0',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: 4,
-              color: '#ccc',
-            }}
-          >
-            <FileImageOutlined />
-          </div>
-        ),
-    },
-    // ------------------
-    {
-      title: 'Hành động',
-      key: 'actions',
-      width: 150,
-      hideInTable: !canUpdate,
-      render: (_, record) => canUpdate && <RowActions subject={`điểm đến #${record.id}`} items={[
-        { key: 'edit', label: 'Sửa', onClick: () => { setEditingDest(record); setOpenEdit(true); } },
-      ]} />,
-    },
-  ];
-
   return (
-    <div className="admin-dashboard">
-      <AdminPageHeader title="Điểm đến" description="Quản lý điểm đi và điểm đến trong danh mục tour." />
-      {loadError && (
-        <Alert type="error" showIcon style={{ marginBottom: 16 }} message={loadError} />
-      )}
-      {/* Table */}
-      <ProTable<ILocation> filterKey={JSON.stringify([searchCity])}
+    <div className="admin-dashboard admin-catalog-page">
+      <AdminPageHeader title="Quản lý địa điểm" />
+      <div className="admin-table-card">
+        <AdminTableToolbar title="Danh sách địa điểm" actions={<>
+          <Button icon={<ReloadOutlined />} aria-label="Tải lại địa điểm" onClick={() => void refresh()} loading={loading} />
+          {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpenAdd(true)}>Thêm địa điểm</Button>}
+        </>} filters={<>
+        <Input allowClear aria-label="Tìm địa điểm" placeholder="Tìm địa điểm…" prefix={<SearchOutlined />}
+          value={searchCity} onChange={event => { setSearchCity(event.target.value); setPage(1); }} />
+        <Select allowClear aria-label="Loại địa điểm" placeholder="Loại địa điểm" value={locationType}
+          onChange={value => { setLocationType(value); setPage(1); }}
+          options={[
+            { value: 'DESTINATION', label: 'Điểm đến' },
+            { value: 'DEPARTURE', label: 'Điểm khởi hành' },
+          ]} />
+        </>} />
+      </div>
+      {loadError && <Alert type="error" showIcon message={loadError} />}
+      <Spin spinning={loading}>
+        {locations.length > 0 ? <div className="admin-location-grid">
+          {locations.map(location => {
+            const isDestination = location.type === 'DESTINATION';
+            return (
+              <article key={location.id} className="admin-location-card">
+                <LocationPhoto key={location.img} src={location.img} />
+                <div className="admin-location-card-body">
+                  <h2>{location.city}</h2>
+                  <AdminStatus tone={isDestination ? 'info' : 'warning'}>
+                    {isDestination ? 'Điểm đến' : 'Điểm khởi hành'}
+                  </AdminStatus>
+                  {canUpdate && <Button className="admin-location-edit" type="link" size="small" icon={<EditOutlined />}
+                    aria-label={`Sửa địa điểm ${location.city}`}
+                    onClick={() => { setEditingDest(location); setOpenEdit(true); }}>Sửa</Button>}
+                </div>
+              </article>
+            );
+          })}
+        </div> : !loadError && <Empty className="admin-catalog-empty" image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={loading ? 'Đang tải địa điểm…' : 'Không tìm thấy địa điểm phù hợp.'} />}
+      </Spin>
+      {filteredData.length > PAGE_SIZE && <div className="admin-table-card"><AdminPagination page={visiblePage} total={filteredData.length}
+        size={PAGE_SIZE} onChange={setPage} sizeControl={false} /></div>}
 
-        columns={columns}
-        rowKey="id"
-        dataSource={filteredData}
-        loading={loading}
-        search={false}
-        headerTitle="Danh sách điểm đến"
-        className="admin-location-table"
-        size="small"
-        toolbar={{ filter: <Input aria-label="Tìm theo thành phố" placeholder="Tìm theo thành phố" allowClear
-          value={searchCity} onChange={event => setSearchCity(event.target.value)} style={{ width: 280 }} /> }}
-        toolBarRender={() => canCreate ? [
-          <Button key="add" type="primary" icon={<PlusOutlined />} onClick={() => setOpenAdd(true)}>
-            Thêm mới
-          </Button>,
-        ] : []}
-        pagination={{
-          pageSize: 5,
-          showSizeChanger: true,
-          showQuickJumper: true,
-          showTotal: (total, range) =>
-            `Hiển thị ${range[0]}-${range[1]} trong tổng số ${total} mục`,
-        }}
-      />
-
-      {/* Modal Add */}
-      <Modal
-        title="Thêm điểm đến"
-        open={openAdd}
-        onCancel={() => setOpenAdd(false)}
-        footer={null}
-        destroyOnHidden
-        centered
-      >
+      <Modal title="Thêm địa điểm" open={openAdd} onCancel={() => setOpenAdd(false)} footer={null} destroyOnHidden centered>
         <AddLocation onSubmit={handleAdd} />
       </Modal>
 
-      {/* Modal Edit */}
-      <Modal
-        title="Chỉnh sửa điểm đến"
-        open={openEdit}
-        onCancel={() => setOpenEdit(false)}
-        footer={null}
-        destroyOnHidden
-        centered
-      >
-        {/* Truyền record hiện tại vào để hiển thị ảnh cũ trong form edit nếu cần */}
+      <Modal title={editingDest ? `Chỉnh sửa địa điểm · ${editingDest.city}` : 'Chỉnh sửa địa điểm'}
+        open={openEdit} onCancel={() => setOpenEdit(false)} footer={null} destroyOnHidden centered>
         <EditLocation data={editingDest} onSubmit={handleEdit} />
       </Modal>
     </div>

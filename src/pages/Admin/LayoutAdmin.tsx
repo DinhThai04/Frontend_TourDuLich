@@ -1,7 +1,8 @@
-import { hasPermission, OPERATIONS_ACCESS } from '@/config/access';
-import React, { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
+import { ADMIN_ONLY, GUIDES_READ, hasPermission, OPERATIONS_ACCESS } from '@/config/access';
+import React, { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import {
   UserOutlined,
+  UsergroupAddOutlined,
   ScheduleOutlined,
   StarOutlined,
   CalendarOutlined,
@@ -9,6 +10,7 @@ import {
   SafetyOutlined,
   FileTextOutlined,
   SwapOutlined,
+  ExportOutlined,
   TagsOutlined,
   InboxOutlined,
   CompassOutlined,
@@ -38,6 +40,7 @@ const pageTitles: Record<string, string> = {
   '/admin/authorization': 'Phân quyền',
   '/admin/tours': 'Tour',
   '/admin/departures': 'Lịch khởi hành',
+  '/admin/guides': 'Hướng dẫn viên',
   '/admin/inbox': 'Hộp công việc',
   '/admin/audit': 'Nhật ký quản trị',
   '/admin/managerUser': 'Người dùng',
@@ -92,6 +95,20 @@ const AdminSidebar: React.FC = () => {
     setHoverOpen(false);
   }
   const location = useLocation();
+  const contentRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    contentRef.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [location.pathname]);
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    const main = content?.parentElement;
+    if (!content || !main) return;
+    const sync = () => main.style.setProperty('--admin-content-scrollbar', `${content.offsetWidth - content.clientWidth}px`);
+    const observer = new ResizeObserver(sync);
+    observer.observe(content);
+    sync();
+    return () => observer.disconnect();
+  }, []);
   const navigate = useNavigate();
   const { user } = useAppSelector((state: RootState) => state.auth);
   const dispatch = useAppDispatch();
@@ -173,6 +190,13 @@ const AdminSidebar: React.FC = () => {
     });
 
   }
+  if (hasPermission(user, GUIDES_READ)) {
+    menuItems.push({
+      key: '/admin/guides',
+      icon: <UsergroupAddOutlined />,
+      label: <Link to="/admin/guides">Hướng dẫn viên</Link>,
+    });
+  }
   if (hasPermission(user, ALL_PERMISSIONS.INVOICES.GET_ALL)) {
     menuItems.push({
       key: '/admin/managerInvoice',
@@ -194,14 +218,18 @@ const AdminSidebar: React.FC = () => {
 
   if (hasPermission(user, OPERATIONS_ACCESS)) {
     menuItems.push({ key: '/admin/inbox', icon: <InboxOutlined />, label: <Link to="/admin/inbox">Hộp công việc {inboxLabel && <small className="admin-inbox-count">{inboxLabel}</small>}</Link> });
+  }
+  if (hasPermission(user, ADMIN_ONLY)) {
     menuItems.push({ key: '/admin/audit', icon: <FieldTimeOutlined />, label: <Link to="/admin/audit">Nhật ký quản trị</Link> });
   }
   const accounts = new Set(['/admin/managerUser', '/admin/authorization', '/admin/audit']);
   const overview = new Set(['/admin/operations', '/admin/inbox']);
+  const operationsOrder = ['/admin/managerBooking', '/admin/departures', '/admin/guides'];
+  const operations = operationsOrder.flatMap(key => [...menuItems, ...tourChildren].filter(item => item?.key === key));
   const groups = [
     { key: 'overview', label: 'Tổng quan', children: menuItems.filter(item => overview.has(String(item?.key))) },
-    { key: 'operations', label: 'Vận hành', children: menuItems.filter(item => item && item.key === '/admin/managerBooking') },
-    { key: 'tour', label: 'Tour', children: tourChildren },
+    { key: 'operations', label: 'Vận hành', children: operations },
+    { key: 'tour', label: 'Danh mục tour', children: tourChildren.filter(item => item?.key !== '/admin/departures') },
     { key: 'finance', label: 'Tài chính', children: menuItems.filter(item => item?.key === '/admin/paymentReconciliation' || item?.key === '/admin/managerInvoice') },
     { key: 'access', label: 'Hệ thống', children: menuItems.filter(item => item && accounts.has(String(item.key))) },
   ].filter(group => group.children.length).map(group => ({ ...group, type: 'group' as const }));
@@ -221,6 +249,7 @@ const AdminSidebar: React.FC = () => {
     return () => window.removeEventListener('keydown', focusSearch);
   }, []);
   const currentMenu = location.pathname.startsWith('/admin/tours') ? '/admin/managerTour/list'
+    : location.pathname.startsWith('/admin/guides') ? '/admin/guides'
     : ['/admin/role', '/admin/managerRole'].includes(location.pathname) ? '/admin/authorization' : location.pathname;
   const itemsDropdown: MenuProps['items'] = [
     {
@@ -245,8 +274,10 @@ const AdminSidebar: React.FC = () => {
       <span className="admin-brand-label"><strong>SGU Tour</strong><small>Điều hành tour</small></span>
     </Link>
     <nav className="admin-sidebar-scroll" aria-label="Menu quản trị">
-      {groups.map(group => <div key={group.key}>
-        <div className="admin-nav-heading">{compact ? <Divider /> : group.label}</div>
+      {groups.map((group, groupIndex) => <div key={group.key} className="admin-nav-group">
+        <div className={`admin-nav-heading${groupIndex === 0 ? ' admin-nav-heading--first' : ''}`}>
+          {compact ? (groupIndex > 0 ? <Divider /> : null) : <span className="admin-nav-heading-label">{group.label}</span>}
+        </div>
         {group.children.map(item => {
           if (!item || !('icon' in item) || !('label' in item) || !React.isValidElement<{ to: string; children: React.ReactNode }>(item.label)) return null;
           const active = currentMenu === item.key;
@@ -259,16 +290,15 @@ const AdminSidebar: React.FC = () => {
       </div>)}
     </nav>
     <div className="admin-sidebar-footer">
-      <Link to="/" className="admin-nav-link"><span className="admin-nav-icon"><SwapOutlined /></span><span className="admin-nav-text">Về trang khách hàng</span></Link>
+      <Link to="/" className="admin-nav-link"><span className="admin-nav-icon"><ExportOutlined /></span><span className="admin-nav-text">Về trang khách hàng</span></Link>
     </div>
   </div>;
 
   return (
-    <>
+    <Layout className={`admin-shell admin-workspace${desktop && !collapsed ? ' admin-shell-expanded' : ''}`}>
       <ToastContainer position="top-right" autoClose={2000} hideProgressBar={false}
         newestOnTop={false} closeOnClick={false} rtl={false} pauseOnFocusLoss draggable
         pauseOnHover theme="light" transition={Bounce} />
-    <Layout className={`admin-shell admin-workspace${desktop && !collapsed ? ' admin-shell-expanded' : ''}`}>
       {desktop ? <div className="admin-sidebar-slot"><Layout.Sider width={264} collapsedWidth={72} trigger={null} collapsed={collapsed} className="admin-push-sider"
         onMouseEnter={() => scheduleHover(true)} onMouseLeave={() => scheduleHover(false)}>
         {sidebar(collapsed)}
@@ -279,7 +309,7 @@ const AdminSidebar: React.FC = () => {
         {sidebar(false)}
       </Drawer>}
       <div className="admin-main">
-        <header className="admin-header">
+        <header className="admin-header"><div className="admin-header-inner">
           <div className="admin-header-leading">
           <Button type="text" className={`admin-header-toggle${desktop && !collapsed ? ' admin-toggle-covered' : ''}`}
             aria-label={!desktop && mobileOpen ? 'Đóng menu quản trị' : 'Mở menu quản trị'}
@@ -306,11 +336,10 @@ const AdminSidebar: React.FC = () => {
             </Button>
           </Dropdown>
           </div>
-        </header>
-        <main className="admin-content"><Outlet context={setTourBreadcrumb} /></main>
+        </div></header>
+        <main ref={contentRef} className="admin-content"><Outlet context={setTourBreadcrumb} /></main>
       </div>
     </Layout>
-    </>
   );
 };
 

@@ -3,12 +3,9 @@ import type { CSSProperties } from 'react';
 import {
   Calendar,
   Button,
-  Row,
-  Col,
-  List,
+  Select,
   Card,
   ConfigProvider,
-  Typography,
   Empty,
   Spin,
   Alert,
@@ -22,8 +19,6 @@ import { departureCalendar, departureMonthStart, isBookableDeparture } from '@/u
 import DepartureDetailsCard from './DepartureDetailsCard';
 
 dayjs.locale('vi');
-
-const { Text } = Typography;
 
 interface ScheduleProps {
   tourData: ITour;
@@ -64,53 +59,11 @@ export default function Schedule({
     setCalendarMonth(dayjs(selectedDeparture.departureDate).format('YYYY-MM'));
   }, [selectedDeparture]);
 
-  const handleMonthSelect = (month: string) => {
-    if (!specialMonths.includes(month)) return;
+  const handleMonthSelect = (month: string | undefined) => {
+    if (!month || !specialMonths.includes(month)) return;
     onSelectDepartureId(null);
     setCalendarMonth(month);
   };
-
-  const renderMonthSelector = () => (
-    <Card
-      styles={{ body: { padding: 10 } }}
-      style={{ width: '100%', height: '100%', boxShadow: '0 2px 8px rgba(0,0,0,0.2)' }}
-    >
-      <Text
-        style={{
-          fontSize: 16,
-          fontWeight: 'bold',
-          whiteSpace: 'pre-line',
-          textAlign: 'center',
-          display: 'block',
-          margin: '12px 0',
-        }}
-      >
-        Chọn tháng
-      </Text>
-
-      <List
-        dataSource={specialMonths}
-        renderItem={(month: string) => (
-          <List.Item>
-            <Button
-              type="text"
-              onClick={() => handleMonthSelect(month)}
-              block
-              style={{
-                backgroundColor: selectedMonth === month ? '#155790' : 'transparent',
-                color: selectedMonth === month ? '#fff' : '#155790',
-                fontWeight: 'bold',
-                height: 48,
-                fontSize: 16,
-              }}
-            >
-              {departureMonthStart(month)?.format('MM/YYYY')}
-            </Button>
-          </List.Item>
-        )}
-      />
-    </Card>
-  );
 
   const renderCalendar = () => (
     <Card
@@ -126,8 +79,9 @@ export default function Schedule({
             const month = dayjs(value).month();
             const year = dayjs(value).year();
 
-            const canGoPrev = dayjs(value).isAfter(dayjs(), 'month');
-            const canGoNext = dayjs(value).isBefore(dayjs().add(6, 'month'), 'month');
+            const position = selectedMonth ? specialMonths.indexOf(selectedMonth) : -1;
+            const canGoPrev = position > 0;
+            const canGoNext = position >= 0 && position < specialMonths.length - 1;
 
             return (
               <div style={{ textAlign: 'center', marginBottom: 4 }}>
@@ -139,8 +93,7 @@ export default function Schedule({
                   aria-label="Tháng trước"
                   disabled={!canGoPrev}
                   onClick={() => {
-                    const prevMonth = dayjs(currentDate).subtract(1, 'month').format('YYYY-MM');
-                    handleMonthSelect(prevMonth);
+                    handleMonthSelect(specialMonths[position - 1]);
                   }}
                   style={{
                     marginRight: 10,
@@ -150,16 +103,16 @@ export default function Schedule({
                   }}
                   icon={<ArrowLeftOutlined style={{ fontSize: 14, color: '#134E48' }} />}
                 />
-                <span style={{ fontWeight: 'bold', fontSize: 16, color: '#134E48' }}>
-                  THÁNG {month + 1}/{year}
-                </span>
+                <Select aria-label="Tháng khởi hành" value={selectedMonth} placeholder={`Tháng ${month + 1}/${year}`}
+                  onChange={handleMonthSelect} options={specialMonths.map(key => ({
+                    value: key, label: departureMonthStart(key)?.format('MM/YYYY'),
+                  }))} />
                 <Button
                   size="small"
                   aria-label="Tháng sau"
                   disabled={!canGoNext}
                   onClick={() => {
-                    const nextMonth = dayjs(currentDate).add(1, 'month').format('YYYY-MM');
-                    handleMonthSelect(nextMonth);
+                    handleMonthSelect(specialMonths[position + 1]);
                   }}
                   style={{
                     marginLeft: 10,
@@ -258,25 +211,20 @@ export default function Schedule({
 
 
   return (
-    <div className="mt-6">
+    <div>
       {specialMonths.length === 0 ? <Empty description="Tour hiện chưa có lịch khởi hành sắp tới." />
         : <>
           {!Object.keys(specialDates).length && <Alert className="!mb-3" type="info" showIcon
             message={noBookableDeparture}
             action={<Button href="#tour-tuong-tu">Xem tour tương tự</Button>} />}
-          <Row gutter={[16, 12]}>
-            {!selectedDeparture && <Col xs={24} md={4}>{renderMonthSelector()}</Col>}
-            <Col xs={24} md={selectedDeparture ? 24 : 20}>
-              <div key={selectedDepartureId || 'calendar'} className="journey-departure-state">
-                {departureLoading ? <Spin /> : selectedDeparture ? <DepartureDetailsCard departure={selectedDeparture} tourData={tourData} partySize={partySize}
-                  alternatives={alternatives} onSelectDepartureId={onSelectDepartureId} /> : <>
-                  {selectedDepartureId !== null && <Alert className="!mb-3" type="warning" showIcon
-                    message="Lịch đã chọn hiện không khả dụng. Bạn có thể chọn một ngày khác bên dưới." />}
-                  {renderCalendar()}
-                </>}
-              </div>
-            </Col>
-          </Row>
+          <div key={selectedDepartureId || 'calendar'} className="journey-departure-state">
+            {departureLoading ? <Spin /> : selectedDeparture ? <DepartureDetailsCard departure={selectedDeparture} tourData={tourData} partySize={partySize}
+              alternatives={alternatives} onSelectDepartureId={onSelectDepartureId} /> : <>
+              {selectedDepartureId !== null && <Alert className="!mb-3" type="warning" showIcon
+                message="Lịch đã chọn hiện không khả dụng. Bạn có thể chọn một ngày khác bên dưới." />}
+              {renderCalendar()}
+            </>}
+          </div>
         </>}
     </div>
   );

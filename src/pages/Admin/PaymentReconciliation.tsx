@@ -1,3 +1,4 @@
+import { AdminTableToolbar } from '@/components/Admin/Shared/AdminTable';
 import AdminPagination from '@/components/Admin/Shared/AdminPagination';
 import { useAdminPagination } from '@/components/Admin/Shared/useAdminPagination';
 import AdminPageHeader from '@/components/Admin/Shared/AdminPageHeader';
@@ -7,7 +8,7 @@ import AdminLookup from '@/components/Admin/Shared/AdminLookup';
 import { AdminStatus } from '@/components/Admin/Shared/AdminStatus';
 import { AdminTable as Table } from '@/components/Admin/Shared/AdminTable';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, Checkbox, DatePicker, Descriptions, Drawer, Empty, Form, Input, Radio, Modal, Skeleton, Space, Tabs, Typography, Tooltip, message } from 'antd';
+import { Alert, Button, Checkbox, DatePicker, Descriptions, Drawer, Empty, Form, Input, Radio, Modal, Skeleton, Space, Tabs, Typography, Tooltip, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { Dayjs } from 'dayjs';
 import { reconciliationServices, type ReconciliationAction, type ReconciliationEvent, type ReconciliationRow } from '@/services/reconciliationServices';
@@ -176,31 +177,28 @@ export default function PaymentReconciliation() {
   ];
   return <div className="admin-dashboard">
     <AdminPageHeader title="Đối soát thanh toán" description="Tra cứu các lần thanh toán của đơn, đối chiếu chứng từ và lưu kết quả xử lý." />
-    <Card title="Hồ sơ VNPay và MoMo">
-      <div ref={tableRef} className="grid gap-4">
+    <section ref={tableRef} className="admin-table-card admin-table-frame">
         {!focused && <Tabs activeKey={view} onChange={value => { change(1); setView(value); }} items={[
           { key: 'ACTIONABLE', label: 'Cần xử lý' }, { key: 'HISTORY', label: 'Đã ghi nhận' },
         ]} />}
-        <Space wrap>
-          <AdminLookup value={focusedRef ?? (focusedBooking ? String(focusedBooking) : '')}
+        <AdminTableToolbar title="Hồ sơ VNPay và MoMo"
+          actions={<Tooltip title="Làm mới"><Button aria-label="Làm mới" icon={<ReloadOutlined />} loading={loading} onClick={() => void load()} /></Tooltip>}
+          filters={<AdminLookup value={focusedRef ?? (focusedBooking ? String(focusedBooking) : '')}
             onLookup={value => {
               if (value && !/^[A-Za-z0-9_-]{1,32}$/.test(value.replace(/^#/, ''))) return;
               const id = value.replace(/^#/, '');
               const scope: Record<string, string> = !value ? {} : /^[1-9][0-9]{0,9}$/.test(id) && Number(id) <= 2147483647 ? { bookingId: id } : { txnRef: value };
               setParams({ ...scope, size: String(mode) }, { replace: true });
-            }} placeholder="Mã đơn hoặc mã giao dịch" />
-          <Tooltip title="Làm mới"><Button aria-label="Làm mới" icon={<ReloadOutlined />} loading={loading} onClick={() => void load()} /></Tooltip>
-        </Space>
+            }} placeholder="Mã đơn hoặc mã giao dịch" />} />
         {focused && <Alert showIcon type="info" message={focusedRef ? `Kết quả cho giao dịch ${focusedRef}` : `Các lần thanh toán của đơn #${focusedBooking}`}
           action={<Button size="small" onClick={() => { setParams({ size: String(mode) }); }}>Bỏ tra cứu</Button>} />}
         {loadError && <Alert type="error" showIcon message={loadError} />}
-        <Table rowKey={row => `${row.provider}-${row.txn_ref}`} size="small" dataSource={rows} columns={columns}
+        <Table className="admin-data-table" rowKey={row => `${row.provider}-${row.txn_ref}`} size="small" dataSource={rows} columns={columns}
           loading={loading} scroll={{ x: 730 }} pagination={false} locale={{
             emptyText: loadError ? 'Chưa tải được hồ sơ' : focused ? 'Không tìm thấy giao dịch theo bộ lọc' : 'Danh sách này hiện trống',
           }} />
         {!loadError && <AdminPagination mode={mode} page={page} size={size} total={total} onChange={change} />}
-      </div>
-    </Card>
+    </section>
     <Drawer width={640} title={`Hồ sơ đối soát · Đơn #${selected?.booking_id ?? ''}`} open={!!selected}
       onClose={() => { if (!savingRef.current) setSelected(undefined); }} destroyOnHidden maskClosable={!saving}
       footer={mayRecord && <Button type="primary" onClick={() => setConfirmOpen(true)}>Ghi nhận kết quả</Button>}>

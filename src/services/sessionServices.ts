@@ -1,47 +1,49 @@
 import type { User } from '@/types/User.d';
 
-const TOKEN_KEY = 'token';
-const REFRESH_TOKEN_KEY = 'refreshToken';
+const LEGACY_TOKEN_KEY = 'token';
+const LEGACY_REFRESH_TOKEN_KEY = 'refreshToken';
 const USER_KEY = 'user';
 
-/**
- * Giữ định dạng lưu trữ hiện có bằng Base64. Đây không phải mã hóa bảo mật:
- * JavaScript cùng origin (kể cả mã XSS) vẫn có thể đọc token trong localStorage.
- */
-function obfuscate(value: string): string {
-  return btoa(encodeURIComponent(value));
-}
+let memoryToken: string | null = null;
+let sessionVersion = 0;
 
-function deobfuscate(value: string | null): string | null {
-  if (!value) return null;
+function clearLegacyTokens() {
+  if (typeof localStorage === 'undefined') return;
   try {
-    return decodeURIComponent(atob(value));
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
+    localStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
   } catch {
-    return null;
+    // Ignore storage access errors in restricted contexts.
   }
 }
 
+// Purge any legacy tokens previously persisted in localStorage.
+clearLegacyTokens();
+
 export const sessionService = {
-  setSession(token: string, refreshToken: string, user: User) {
-    localStorage.setItem(REFRESH_TOKEN_KEY, obfuscate(refreshToken));
-    localStorage.setItem(USER_KEY, JSON.stringify(user));
-    localStorage.setItem(TOKEN_KEY, obfuscate(token));
+  setSession(token: string, user: User) {
+    memoryToken = token;
+    sessionVersion += 1;
+    clearLegacyTokens();
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(USER_KEY, JSON.stringify(user));
+    }
   },
 
   getToken(): string | null {
-    return deobfuscate(localStorage.getItem(TOKEN_KEY));
+    return memoryToken;
   },
 
-  getRefreshToken(): string | null {
-    return deobfuscate(localStorage.getItem(REFRESH_TOKEN_KEY));
+  getVersion(): number {
+    return sessionVersion;
   },
 
   getUser(): User | null {
+    if (typeof localStorage === 'undefined') return null;
     const raw = localStorage.getItem(USER_KEY);
     if (!raw) return null;
     try {
       const parsed: unknown = JSON.parse(raw);
-      // Anything that is not an object with an id is a corrupt entry; callers rely on user.id.
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)
           && (parsed as { id?: unknown }).id != null) return parsed as User;
     } catch {
@@ -59,8 +61,11 @@ export const sessionService = {
   },
 
   clearSession() {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
+    memoryToken = null;
+    sessionVersion += 1;
+    clearLegacyTokens();
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(USER_KEY);
+    }
   },
 };

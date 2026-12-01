@@ -14,7 +14,7 @@ const updatePermission = async (permission: PermissionInput): Promise<ApiRespons
   return axiosClient.put('auth/permissions', permission);
 };
 
-const deletePermission = async (id: number): Promise<ApiResponse<Permission>> => {
+const deletePermission = async (id: number): Promise<ApiResponse<void>> => {
   return axiosClient.delete(`auth/permissions/${id}`);
 };
 

@@ -7,6 +7,7 @@ export type User = {
   username: string;
   avatar?: string;
   address: string;
+  dateOfBirth?: string | null;
   email: string;
   phone: string;
   role: Role;
@@ -18,6 +19,7 @@ export interface IUserUpdate {
   file?: File;
   phone?: string;
   address?: string;
+  dateOfBirth?: string;
 }
 
 export interface IUserCreate {

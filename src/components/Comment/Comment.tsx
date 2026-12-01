@@ -54,14 +54,19 @@ const CommentTour: React.FC = () => {
         });
       }
     };
+    const onReviewHidden = (review: Pick<ReviewResponse, 'id' | 'tourId'>) => {
+      if (review.tourId === Number(id)) setComments(previous => previous.filter(item => item.id !== review.id));
+    };
     socket.on('connect', join);
     socket.on('new_review', onReview);
+    socket.on('review_hidden', onReviewHidden);
     if (socket.connected) join();
     else socket.connect();
 
     return () => {
       socket.emit('leave_room', room);
       socket.off('new_review', onReview);
+      socket.off('review_hidden', onReviewHidden);
       socket.off('connect', join);
       // The socket connection is shared by the whole app, so leave the room only;
       // disconnecting here would also cut off other screens listening to reviews.
@@ -136,11 +141,12 @@ const CommentTour: React.FC = () => {
     try {
       const res = await createReview(data);
       if (res && res.code === 1000 && res.result) {
-        setComments(prev => [res.result, ...prev.filter(item => item.id !== res.result.id)]);
+        const pending = res.result.moderationStatus === 'PENDING';
+        if (!pending) setComments(prev => [res.result, ...prev.filter(item => item.id !== res.result.id)]);
         setEligibility({ eligible: false, message: 'Bạn đã đánh giá tour này. Cảm ơn bạn đã chia sẻ trải nghiệm với SGU Tour.' });
         setNewComment('');
         setRating(0);
-        message.success('✅ Gửi bình luận thành công!');
+        message.success(pending ? 'Đã gửi đánh giá. Đánh giá đang chờ duyệt.' : 'Đã gửi đánh giá.');
       } else {
         message.error(res?.message || 'Gửi đánh giá thất bại. Vui lòng thử lại.');
       }

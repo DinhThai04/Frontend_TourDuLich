@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, Card, DatePicker, Empty, Select, Space, Tabs, Tooltip, message } from 'antd';
+import { Alert, Button, DatePicker, Empty, Select, Tabs, Tooltip, message } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { Link, useSearchParams } from 'react-router-dom';
 import axios from '@/api/axios';
@@ -7,12 +7,13 @@ import type { ApiResponse } from '@/types/api';
 import AdminLookup from '@/components/Admin/Shared/AdminLookup';
 import AdminPagination from '@/components/Admin/Shared/AdminPagination';
 import { useAdminPagination } from '@/components/Admin/Shared/useAdminPagination';
-import { AdminTable } from '@/components/Admin/Shared/AdminTable';
+import { AdminTable, AdminTableToolbar } from '@/components/Admin/Shared/AdminTable';
 import { AdminStatus } from '@/components/Admin/Shared/AdminStatus';
 import { formatAdminDatetime } from '@/components/Admin/Shared/adminDate';
 import { useApiQuery } from '@/hooks';
 import { reconciliationServices } from '@/services/reconciliationServices';
-import { departureManifest, type DepartureAlert } from '@/services/departureManifest';
+import { departureManifest } from '@/services/departureManifest';
+import { DEPARTURE_ALERT_LABELS } from '@/constants/hdvLabels';
 import { bookingChanges } from '@/services/bookingChangeServices';
 import { formatCurrencyVND } from '@/utils';
 import { errorMessage } from '@/utils/errors';
@@ -22,14 +23,6 @@ type Work = { id: string; kind: Kind; bookingId?: number; subject: string; detai
 type Queue = { items: Work[]; total: number; hasNext: boolean };
 type Review = { checkedAt: string; items: { booking_id: number; issue: string }[] };
 const names: Record<Kind, string> = { PAYMENT: 'Đối soát', CHANGE: 'Yêu cầu dời lịch', INTEGRITY: 'Đơn cần rà soát', DEPARTURE: 'Vận hành chuyến' };
-const departureIssues: Record<DepartureAlert['issue'], string> = {
-  OVERDUE_UNCONFIRMED: 'Quá giờ, chưa xác nhận khởi hành',
-  MISSING_GUIDE: 'Chưa phân công hướng dẫn viên',
-  MISSING_VEHICLE: 'Chưa gán xe có sức chứa',
-  OVER_CAPACITY: 'Số khách vượt sức chứa xe',
-  MISSING_PICKUP: 'Đơn đã thanh toán chưa chọn điểm đón',
-  NEEDS_RECONFIRMATION: 'Điểm đón đã thay đổi, cần xác nhận lại',
-};
 const integrityPath = '/booking/operations/integrity';
 const issueLabels: Record<string, string> = {
   MISSING_PAID_INVOICE: 'Đã ghi nhận thanh toán nhưng thiếu hóa đơn',
@@ -79,7 +72,7 @@ export default function AdminInbox({ payment, changes, integrity, operations }: 
         return { total: result.total, hasNext: result.hasNext, items: result.items.map(row => ({
           id: `departure-${row.departureId}-${row.issue}-${row.bookingId ?? 0}`,
           kind: 'DEPARTURE', bookingId: row.bookingId ?? undefined, subject: row.code || `Lịch #${row.departureId}`,
-          detail: `${departureIssues[row.issue]}${row.issue === 'OVER_CAPACITY' ? ` (${row.passengers}/${row.vehicleCapacity} chỗ)` : ''} · ${row.title}`,
+          detail: `${DEPARTURE_ALERT_LABELS[row.issue]?.label ?? row.issue}${row.issue === 'OVER_CAPACITY' ? ` (${row.passengers}/${row.vehicleCapacity} chỗ)` : ''} · ${row.title}`,
           createdAt: row.departure,
           href: `/admin/tours/${row.tourId}/departures?departureId=${row.departureId}&operation=1${row.bookingId ? `&pickupBookingId=${row.bookingId}` : ''}`,
         })) };
@@ -142,7 +135,7 @@ export default function AdminInbox({ payment, changes, integrity, operations }: 
     }
   }
 
-  return <Card><div ref={tableRef} className="admin-inbox-body">
+  return <section ref={tableRef} className="admin-table-card admin-table-frame admin-inbox-body">
     <Tabs activeKey={kind} onChange={category => setParams({ category, page: '1', size: String(mode) })} items={[
       { key: 'ALL', label: `Tất cả${data ? ` (${data.queues.reduce((sum, item) => sum + item.first.total, 0)})` : ''}` },
       ...kinds.map(key => {
@@ -150,7 +143,10 @@ export default function AdminInbox({ payment, changes, integrity, operations }: 
         return { key, label: `${names[key]}${count == null ? '' : ` (${count})`}` };
       }),
     ]} />
-    <Space wrap>
+    <AdminTableToolbar title="Danh sách công việc" actions={<>
+      {kind === 'INTEGRITY' && <Button loading={scanning} onClick={() => void scan()}>Quét lại</Button>}
+      <Tooltip title="Làm mới"><Button aria-label="Làm mới" icon={<ReloadOutlined />} loading={loading} onClick={() => { setScanResult(undefined); void refresh(); }} /></Tooltip>
+    </>} filters={<>
       <AdminLookup value={bookingId ? String(bookingId) : ''} placeholder="Mã đơn"
         onLookup={value => {
           const digits = value.replace(/^#/, '');
@@ -164,9 +160,7 @@ export default function AdminInbox({ payment, changes, integrity, operations }: 
         setDay(value?.format('YYYY-MM-DD'));
         if (page !== 1) change(1);
       }} />
-      <Tooltip title="Làm mới"><Button aria-label="Làm mới" icon={<ReloadOutlined />} loading={loading} onClick={() => { setScanResult(undefined); void refresh(); }} /></Tooltip>
-      {kind === 'INTEGRITY' && <Button loading={scanning} onClick={() => void scan()}>Quét lại</Button>}
-    </Space>
+    </>} />
     {kind === 'INTEGRITY' && data?.checkedAt && <p className="admin-muted">Quét lần cuối {formatAdminDatetime(data.checkedAt)}.</p>}
     {error && <Alert showIcon type="error" message={error} />}
     <AdminTable<Work> rowKey="id" pagination={false} loading={loading} dataSource={data?.rows}
@@ -178,5 +172,5 @@ export default function AdminInbox({ payment, changes, integrity, operations }: 
         { title: 'Thao tác', render: (_, row) => <Link to={row.href}>Xử lý</Link> },
       ]} />
     {data && <AdminPagination mode={mode} page={data.current} size={size} total={data.total} onChange={change} />}
-  </div></Card>;
+  </section>;
 }

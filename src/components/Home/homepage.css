@@ -6,7 +6,7 @@
 .home-header.is-compact a[aria-label='Trang chủ SGU Tour'] { height: 48px; width: 176px; }
 .home-header .journey-nav [aria-current='page'] { color: #21776d; border-bottom-color: #21776d; }
 .home-page { color: #203d35; }
-.home-page .site-container { width: 1280px; padding-inline: 24px; }
+.home-page .site-container { width: 100%; max-width: 1280px; padding-inline: 24px; }
 .home-banner { margin-bottom: 64px; }
 .home-hero { position: relative; isolation: isolate; overflow: hidden; min-height: 432px; display: flex; flex-direction: column; justify-content: center; color: white; background: #123d35; }
 .home-hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #102e29c9, #102e2960 65%, #102e2930); }
@@ -197,7 +197,7 @@
 .home-reviews.is-single .home-review-group { min-width: 0; }
 
 /* A first visit follows a clear path from discovery to booking. */
-.home-welcome-hero { position: relative; isolation: isolate; height: 540px; display: flex; align-items: center; }
+.home-welcome-hero { position: relative; isolation: isolate; height: 460px; display: flex; align-items: center; }
 .home-welcome-hero > img { position: absolute; inset: 0; z-index: -2; object-position: center 58%; }
 .home-welcome-hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg,#092d28d9,#092d2866 65%,#092d281a); }
 .home-welcome-copy { padding-block: 44px 112px; color: white; }

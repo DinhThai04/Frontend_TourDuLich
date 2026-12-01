@@ -1,15 +1,18 @@
-import { Alert, Button, Empty, Form, Input, Select, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Empty, Form, Input, Select, Space, Typography } from 'antd';
 import { useState } from 'react';
+import { AdminStatus } from '@/components/Admin/Shared/AdminStatus';
+import { REPORT_LABELS } from '@/constants/hdvLabels';
 import { useApiQuery } from '@/hooks';
 import { departureManifest, type Checkpoint, type Manifest, type Progress, type TripReport } from '@/services/departureManifest';
 import { errorMessage } from '@/utils/errors';
 import { formatAdminDatetime } from '@/components/Admin/Shared/adminDate';
 
-const progressLabels: Record<Progress, string> = {
-  NOT_STARTED: 'Chưa bắt đầu', IN_PROGRESS: 'Đang thực hiện', COMPLETED: 'Đã thực hiện', DELAYED: 'Trễ', SKIPPED: 'Bỏ chặng',
-};
-const reportLabels: Record<TripReport['status'], string> = {
-  DRAFT: 'Bản nháp', SUBMITTED: 'Đang chờ duyệt', APPROVED: 'Đã duyệt', REVISION_REQUESTED: 'Cần bổ sung',
+const progressMeta: Record<Progress, { label: string; tone: 'neutral' | 'info' | 'success' | 'warning' }> = {
+  NOT_STARTED: { label: 'Chưa bắt đầu', tone: 'neutral' },
+  IN_PROGRESS: { label: 'Đang thực hiện', tone: 'info' },
+  COMPLETED: { label: 'Đã thực hiện', tone: 'success' },
+  DELAYED: { label: 'Trễ', tone: 'warning' },
+  SKIPPED: { label: 'Bỏ chặng', tone: 'neutral' },
 };
 
 function CheckpointForm({ row, editable, save }: {
@@ -19,7 +22,7 @@ function CheckpointForm({ row, editable, save }: {
   return <article className="rounded-lg border border-slate-200 px-4 py-3">
     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
       <strong>Ngày {row.day} · {row.title}</strong>
-      <Tag color={{ NOT_STARTED: 'default', IN_PROGRESS: 'processing', COMPLETED: 'success', DELAYED: 'orange', SKIPPED: 'default' }[row.status]}>{progressLabels[row.status]}</Tag>
+      <AdminStatus tone={progressMeta[row.status].tone}>{progressMeta[row.status].label}</AdminStatus>
     </div>
     {row.actualTime && <Typography.Paragraph type="secondary">
       Cập nhật {formatAdminDatetime(row.actualTime)}
@@ -30,7 +33,7 @@ function CheckpointForm({ row, editable, save }: {
       try { await save(values.status, (values.note ?? '').trim()); } finally { setBusy(false); }
     }}>
       <Form.Item name="status" label="Tiến độ" rules={[{ required: true }]}>
-        <Select options={Object.entries(progressLabels).map(([value, label]) => ({ value, label }))} />
+        <Select options={Object.entries(progressMeta).map(([value, meta]) => ({ value, label: meta.label }))} />
       </Form.Item>
       <Form.Item name="note" label="Ghi chú" dependencies={['status']} rules={[({ getFieldValue }) => ({
         validator: async (_, value?: string) => {
@@ -96,7 +99,7 @@ export function TripReportPanel({ id, report, manifest, isAdmin, onReport }: {
 
   return <Space direction="vertical" className="w-full" size="middle">
     {error && <Alert type="error" showIcon message={error} />}
-    <Typography.Text strong>{report ? reportLabels[report.status] : editable ? 'Lập báo cáo chuyến' : null}</Typography.Text>
+    {report ? <AdminStatus tone={REPORT_LABELS[report.status].tone}>{REPORT_LABELS[report.status].label}</AdminStatus> : editable ? <Typography.Text strong>Lập báo cáo chuyến</Typography.Text> : null}
     {!report && !editable && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Hướng dẫn viên chưa nộp báo cáo chuyến đi" />}
     {report?.adminComment && <Alert showIcon type="info" message={report.adminComment} />}
     {editable ? <Form form={form} layout="vertical" initialValues={report ?? {}}>

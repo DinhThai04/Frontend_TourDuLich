@@ -7,6 +7,7 @@ export type CustomerResponse = {
 	address?: string;
 	gender?: string;
 	status?: string;
+	attendanceStatus?: 'EXPECTED' | 'BOARDED' | 'NO_SHOW' | 'RETURNED' | 'SEPARATED' | 'UNVERIFIED_RETURN';
 	bookingType?: string;
 	id?: string;
 	booking?: BookingResponseWithoutListOfCustomers;
@@ -31,6 +32,12 @@ export type BookingRequest = {
 	expectedAmount?: string;
 };
 
+export type BookingGuideContact = {
+	displayName: string;
+	avatarUrl?: string | null;
+	publicPhone?: string | null;
+};
+
 export type BookingResponse = {
 	restartAllowed?: boolean;
 	reservationStatus?: 'HELD' | 'CHECKOUT' | 'PAID' | 'EXPIRED' | 'CANCELLED' | null;
@@ -41,6 +48,8 @@ export type BookingResponse = {
 	accountId?: string;
 	tripCompleted?: boolean;
 	pickup?: { address: string; landmark?: string; arrivalTime?: string; directionsUrl?: string } | null;
+	guide?: BookingGuideContact | null;
+	guideAvailableAt?: string | null;
 	tourDepartureId?: string;
 	createdAt?: string;
 	status?: string;

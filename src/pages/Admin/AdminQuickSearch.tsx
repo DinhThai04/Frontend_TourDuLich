@@ -6,7 +6,7 @@ import { useHasPermission } from '@/config/useHasPermission';
 import { ALL_PERMISSIONS as P } from '@/config/permissions';
 import { useApiQuery } from '@/hooks';
 import { getAllTours } from '@/services/tourServices';
-import { getAllUsers } from '@/services/userServices';
+import { getListUser } from '@/services/userServices';
 import type { User } from '@/types/User';
 
 export default function AdminQuickSearch() {
@@ -25,7 +25,7 @@ export default function AdminQuickSearch() {
     return () => window.removeEventListener('keydown', handler);
   }, []);
   const catalogue = useApiQuery(async () => {
-    const [tourResult, userResult] = await Promise.allSettled([tours ? getAllTours() : undefined, users ? getAllUsers() : undefined]);
+    const [tourResult, userResult] = await Promise.allSettled([tours ? getAllTours() : undefined, users ? getListUser() : undefined]);
     return {
       tours: tourResult.status === 'fulfilled' && tourResult.value?.code === 1000 ? tourResult.value.result : [],
       users: userResult.status === 'fulfilled' && userResult.value?.code === 1000 && Array.isArray(userResult.value.result) ? userResult.value.result as User[] : [],

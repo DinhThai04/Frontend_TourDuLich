@@ -22,7 +22,7 @@ const uiUrl = dataUrl(`import React from ${JSON.stringify(reactUrl)};
   export const message={success(){}};`);
 const icons = ['MenuFoldOutlined','MenuUnfoldOutlined','UserOutlined','GlobalOutlined','ScheduleOutlined',
   'StarOutlined','UnorderedListOutlined','CalendarOutlined','EnvironmentOutlined','UsergroupAddOutlined',
-  'SafetyOutlined','FileTextOutlined','SwapOutlined','TagsOutlined','InboxOutlined','CompassOutlined','FieldTimeOutlined','DashboardOutlined'];
+  'SafetyOutlined','FileTextOutlined','SwapOutlined','ExportOutlined','TagsOutlined','InboxOutlined','CompassOutlined','FieldTimeOutlined','DashboardOutlined'];
 const iconsUrl = dataUrl(icons.map(name => `export const ${name}=()=>null;`).join('\n'));
 const routerUrl = dataUrl(`import React from ${JSON.stringify(reactUrl)};
   export const Link=({to,children})=>React.createElement('a',{href:to},children);
@@ -65,11 +65,17 @@ test('the operations menu is available to staff with reconciliation or departure
   }
   assert.ok(!menuKeys(staff([P.PRICE.GET_LIST])).includes('/admin/operations'));
 });
-test('active admins retain both tour and price navigation', () => {
-  const user = staff([]); user.role.name = 'admin';
-  const keys = menuKeys(user);
-  assert.ok(keys.includes('/admin/tours'));
-  assert.ok(keys.includes('/admin/managerTour/price'));
+test('active admins retain tour, price, and audit navigation while non-admin operations staff do not see audit', () => {
+  const admin = staff([]); admin.role.name = 'admin';
+  const adminKeys = menuKeys(admin);
+  assert.ok(adminKeys.includes('/admin/tours'));
+  assert.ok(adminKeys.includes('/admin/managerTour/price'));
+  assert.ok(adminKeys.includes('/admin/audit'));
+
+  const dispatcher = staff([P.TOUR_DEPARTURES.GET_LIST, P.BOOKINGS.GET_ALL]);
+  const dispatcherKeys = menuKeys(dispatcher);
+  assert.ok(dispatcherKeys.includes('/admin/inbox'));
+  assert.ok(!dispatcherKeys.includes('/admin/audit'));
 });
 test('locked, archived or inactive-role accounts do not receive price navigation', () => {
   for (const status of ['LOCKED', 'ARCHIVED']) {
