@@ -133,13 +133,13 @@ const ManagerTourList: React.FC = () => {
   const columns: ProColumns<ITour>[] = [
     { title: 'Tour', render: (_, row) => <div className="admin-tour-cell">
       {row.imageIds?.[0] && <img loading="lazy" src={row.imageIds[0]} alt="" width={56} height={40} />}
-      <div><Link to={`/admin/tours/${row.id}`}>{row.tourTitle}</Link><div className="text-xs text-slate-600">#{row.id} · {row.tourProgram}</div></div>
+      <div className="min-w-0"><Link className="admin-tour-title" title={row.tourTitle} to={`/admin/tours/${row.id}`}>{row.tourTitle}</Link><div className="text-xs text-slate-600">#{row.id} · {row.tourProgram}</div></div>
     </div> },
     { title: 'Hành trình', render: (_, row) => `${row.departureCity?.city || '—'} → ${row.destinationCity?.city || '—'}` },
     { title: 'Thời lượng', responsive: ['lg'], render: (_, row) => `${row.duration} ngày ${Math.max(0, row.duration - 1)} đêm` },
     { title: 'Giá từ', align: 'right', render: (_, row) => formatCurrencyVND(row.basePrice) },
     { title: 'Lịch khởi hành', render: (_, row) => canViewDepartures && <Link to={`/admin/tours/${row.id}/departures`}>Xem lịch</Link> },
-    { title: 'Thao tác', width: 152, render: (_, row) => <Space size={2}>
+    { title: 'Thao tác', width: 152, className: 'admin-table-actions-cell', render: (_, row) => <Space size={2}>
       <Link to={`/admin/tours/${row.id}`}>Chi tiết</Link>
       {canUpdate && <Tooltip title="Sửa"><Button type="text" aria-label="Sửa" icon={<EditOutlined />}
         onClick={() => { setSelectedTour(row); setOpenEdit(true); }} /></Tooltip>}
@@ -178,13 +178,15 @@ const ManagerTourList: React.FC = () => {
         loading={loading}
         search={false}
         pagination={{ pageSize: 10, showSizeChanger: true }}
-        toolBarRender={() => [
+        tableFilters={[
           <Input key="keyword" allowClear aria-label="Tìm tour" placeholder="Tên, mã tour hoặc chương trình" value={filters.tourTitle}
             onChange={event => setFilters(current => ({ ...current, tourTitle: event.target.value }))} />,
           <Select key="origin" allowClear placeholder="Điểm đi" value={origin} onChange={setOrigin}
             options={[...new Set(dataTour.map(tour => tour.departureCity?.city).filter(Boolean))].map(value => ({ value, label: value }))} />,
           <Select key="destination" allowClear placeholder="Điểm đến" value={destination} onChange={setDestination}
             options={[...new Set(dataTour.map(tour => tour.destinationCity?.city).filter(Boolean))].map(value => ({ value, label: value }))} />,
+        ]}
+        toolBarRender={() => [
           ...((canUpdate || canDelete) ? [<Button key="media" onClick={() => setOpenMedia(true)}>Tệp ảnh đã gỡ khỏi tour</Button>] : []),
           ...(canCreate ? [
                 <Button
@@ -200,7 +202,8 @@ const ManagerTourList: React.FC = () => {
       />
 
       <Modal
-        title="Thêm tour mới"
+        title={pendingCreatedTour ? "Bổ sung ảnh tour" : "Thêm tour mới"}
+        className="admin-tour-create-modal"
         open={open}
         closable={!savingCreate}
         maskClosable={!savingCreate}
@@ -209,10 +212,10 @@ const ManagerTourList: React.FC = () => {
         footer={null}
         destroyOnHidden
         centered
-        width={900}
+        width={760}
       >
         <AddNewTour onSubmit={handleAdd} pendingTour={pendingCreatedTour} onSavingChange={setSavingCreate}
-          onSkipImages={() => { setPendingCreatedTour(null); setOpen(false); }} />
+          onCancel={() => setOpen(false)} onSkipImages={() => { setPendingCreatedTour(null); setOpen(false); }} />
       </Modal>
       <TourMediaCleanup open={openMedia} onClose={() => setOpenMedia(false)} canDelete={canDelete} />
 

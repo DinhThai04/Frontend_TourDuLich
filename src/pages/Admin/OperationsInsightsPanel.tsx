@@ -1,3 +1,4 @@
+import { AdminTableToolbar } from '@/components/Admin/Shared/AdminTable';
 import AdminPagination from '@/components/Admin/Shared/AdminPagination';
 import { useAdminPagination } from '@/components/Admin/Shared/useAdminPagination';
 import { InfoCircleOutlined } from '@ant-design/icons';
@@ -5,7 +6,8 @@ import { Tooltip } from 'antd';
 import { AdminTable as Table } from '@/components/Admin/Shared/AdminTable';
 import { CalendarClock, Clock3, RotateCcw, Ticket, Wallet } from 'lucide-react';
 import ReportTrend from './ReportTrend';
-import { useEffect, useState, type ReactNode } from 'react';
+import TopBookedTours, { type BookedTour } from './TopBookedTours';
+import { useEffect, useState } from 'react';
 import { Alert, Button, Card, DatePicker, Descriptions, Drawer, Empty, Input, Select, Skeleton, Space, Tag, message } from 'antd';
 import dayjs from 'dayjs';
 import { Link } from 'react-router-dom';
@@ -38,6 +40,7 @@ type ReportPoint = Record<ReportMetric, number> & { period: string };
 type ReportData = Record<ReportMetric, number> & {
   series: ReportPoint[];
   granularity: 'DAY' | 'MONTH';
+  topTours?: BookedTour[];
   tours: { id: number; title: string; region: string }[];
 };
 type ReportQuery = { from: string; through: string; tourId?: number; region?: string };
@@ -50,7 +53,7 @@ const regions = [
 
 function initialReportQuery(): ReportQuery {
   const today = dayjs(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date()));
-  return { from: today.startOf('month').format('YYYY-MM-DD'), through: today.format('YYYY-MM-DD') };
+  return { from: today.startOf('year').format('YYYY-MM-DD'), through: today.format('YYYY-MM-DD') };
 }
 
 function metricValue(metric: ReportMetric, value: number) {
@@ -59,35 +62,37 @@ function metricValue(metric: ReportMetric, value: number) {
 }
 
 const headlineMetrics = [
-  { key: 'bookings', label: 'Đơn tạo trong kỳ', icon: Ticket, tone: 'blue', detail: 'Theo ngày tạo đơn' },
   { key: 'collected', label: 'Tiền đã thu', icon: Wallet, tone: 'teal', detail: 'Theo ngày thanh toán' },
+  { key: 'bookings', label: 'Đơn tạo trong kỳ', icon: Ticket, tone: 'blue', detail: 'Theo ngày tạo đơn' },
   { key: 'expired', label: 'Tỷ lệ hết hạn', icon: Clock3, tone: 'amber', detail: 'Trong nhóm đơn tạo trong kỳ' },
   { key: 'confirmed_passengers', label: 'Khách xác nhận', icon: CalendarClock, tone: 'violet', detail: 'Theo ngày khởi hành' },
 ] as const;
 
 
-export function Report({ priority }: { priority?: ReactNode }) {
+export function Report() {
   const [query, setQuery] = useState(initialReportQuery);
   const [draft, setDraft] = useState(query);
-  const [chosenPreset, setChosenPreset] = useState('Tháng này');
+  const [chosenPreset, setChosenPreset] = useState('Năm nay');
   const [metric, setMetric] = useState<ReportMetric>('collected');
-  const { data, loading, error } = useApiQuery(() => read<ReportData>('/report', query), { deps: [query] });
+  const { data, error } = useApiQuery(async () => ({ query, report: await read<ReportData>('/report', query) }), { deps: [query] });
   const dayCount = dayjs(query.through).diff(dayjs(query.from), 'day') + 1;
   const prior = { ...query, from: dayjs(query.from).subtract(dayCount, 'day').format('YYYY-MM-DD'),
     through: dayjs(query.from).subtract(1, 'day').format('YYYY-MM-DD') };
-  const { data: previous } = useApiQuery(() => read<ReportData>('/report', prior), { deps: [query] });
-  const [retainedData, setRetainedData] = useState<ReportData | undefined>(undefined);
-  const [retainedPrevious, setRetainedPrevious] = useState<ReportData | undefined>(undefined);
+  const { data: previous } = useApiQuery(async () => ({ query, report: await read<ReportData>('/report', prior) }), { deps: [query] });
+  const [retainedData, setRetainedData] = useState<typeof data>();
+  const [retainedPrevious, setRetainedPrevious] = useState<typeof previous>();
   useEffect(() => {
     if (data) setRetainedData(data);
   }, [data]);
   useEffect(() => {
     if (previous) setRetainedPrevious(previous);
   }, [previous]);
-  const displayData = data ?? retainedData;
-  const displayPrevious = previous ?? retainedPrevious;
-  const isInitialLoading = loading && !displayData;
-  const isRefetching = loading && !!displayData;
+  const visible = data ?? retainedData;
+  const displayData = visible?.report;
+  const previousResult = previous ?? retainedPrevious;
+  const displayPrevious = previousResult?.query === visible?.query ? previousResult?.report : undefined;
+  const isInitialLoading = !displayData && !error;
+  const isRefetching = !!displayData && visible?.query !== query && !error;
   const tours = displayData?.tours ?? [];
   const valid = !!draft.from && !!draft.through && draft.through >= draft.from
     && !dayjs(draft.through).isAfter(dayjs(draft.from).add(1, 'year').subtract(1, 'day'), 'day');
@@ -114,7 +119,7 @@ export function Report({ priority }: { priority?: ReactNode }) {
   const todayKey = today.format('YYYY-MM-DD');
   const presets = [
     { label: 'Hôm nay', from: today }, { label: '7 ngày', from: today.subtract(6, 'day') },
-    { label: '30 ngày', from: today.subtract(29, 'day') }, { label: 'Tháng này', from: today.startOf('month') },
+    { label: '30 ngày', from: today.subtract(29, 'day') }, { label: 'Tháng này', from: today.startOf('month') }, { label: 'Năm nay', from: today.startOf('year') },
   ].map(item => ({ label: item.label, from: item.from.format('YYYY-MM-DD') }));
   const matches = presets.filter(item => item.from === draft.from && draft.through === todayKey);
   const activePreset = matches.find(item => item.label === chosenPreset)?.label ?? matches[0]?.label;
@@ -140,13 +145,17 @@ export function Report({ priority }: { priority?: ReactNode }) {
     </div></Card>
     {!valid && <Alert type="warning" message="Chọn kỳ hợp lệ, tối đa một năm theo lịch." />}
     {error && <Alert type="error" showIcon message={error} />}
-    {isInitialLoading && <Skeleton active paragraph={{ rows: 6 }} />}
-    {displayData && !error && <div className={`space-y-4 transition-opacity duration-200 ${isRefetching ? 'opacity-65' : 'opacity-100'}`} aria-busy={isRefetching || undefined}>
-      <div className="admin-kpi-grid">
+    {isInitialLoading && <Skeleton active paragraph={{ rows: 4 }} />}
+    {visible && <div className="admin-report-period" role="status">
+      Kỳ báo cáo {dayjs(visible.query.from).format('DD/MM/YYYY')} – {dayjs(visible.query.through).format('DD/MM/YYYY')}
+      {isRefetching && ' · Đang cập nhật bộ lọc…'}
+    </div>}
+    <div aria-busy={isRefetching || undefined}>
+      {displayData && <div className="admin-kpi-grid">
         {headlineMetrics.map(({ key, label, icon: Icon, tone, detail }) => <article className="admin-kpi" data-tone={tone} key={key}>
           <div className="admin-kpi-header"><span className="admin-metric-icon"><Icon size={19} aria-hidden="true" /></span><h2>{label}</h2><Tooltip title={detail}><span tabIndex={0} aria-label={detail}><InfoCircleOutlined /></span></Tooltip></div>
           <strong title={key === 'collected' ? metricValue(key, displayData[key]) : undefined}>{key === 'expired' ? (displayData.bookings ? `${(100 * displayData.expired / displayData.bookings).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%` : '—') : metricValue(key, displayData[key])}</strong>
-          {displayPrevious && displayPrevious[key] > 0 && (key !== 'expired' || (displayPrevious.bookings > 0 && displayData.bookings > 0)) && (() => {
+          {!isRefetching && !error && displayPrevious && displayPrevious[key] > 0 && (key !== 'expired' || (displayPrevious.bookings > 0 && displayData.bookings > 0)) && (() => {
             const before = key === 'expired' ? displayPrevious.expired / displayPrevious.bookings : displayPrevious[key];
             const after = key === 'expired' ? displayData.expired / displayData.bookings : displayData[key];
             const delta = 100 * (after - before) / before;
@@ -165,15 +174,15 @@ export function Report({ priority }: { priority?: ReactNode }) {
             </Tooltip></div>
           <strong title={formatCurrencyVND(Number(displayData.schedule_refunds) + Number(displayData.reconciliation_refunds))}>{formatCurrencyVND(Number(displayData.schedule_refunds) + Number(displayData.reconciliation_refunds))}</strong>
         </article>
-      </div>
-      <div className={priority ? 'admin-analysis' : undefined}>
+      </div>}
+      {displayData && <div className="admin-analysis">
         <ReportTrend points={points.map(point => ({ period: point.period, value: point[metric] }))}
           monthly={displayData.granularity === 'MONTH'} metric={metric} onMetricChange={setMetric}
           options={[{ value: 'collected', label: 'Tiền thu' }, { value: 'bookings', label: 'Số đơn' }]}
           format={value => metricValue(metric, value)} />
-        {priority}
-      </div>
-    </div>}
+        <TopBookedTours tours={displayData.topTours ?? []} />
+      </div>}
+    </div>
   </div>;
 }
 
@@ -285,8 +294,8 @@ function Audit() {
   const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])]
     .filter(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
   const showValue = (value: unknown) => value == null ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value);
-  return <div ref={tableRef} className="admin-inbox-body">
-    <Card size="small"><Space wrap>
+  return <section ref={tableRef} className="admin-table-card admin-table-frame">
+    <AdminTableToolbar title="Danh sách thao tác" actions={<Button onClick={() => void refresh()}>Làm mới</Button>} filters={<>
       <Input.Search aria-label="Tìm nhật ký quản trị" placeholder="Mã đơn, mã chuyến, nội dung..." maxLength={120} allowClear
         onSearch={keyword => update({ keyword: keyword.trim() || undefined })}
         onChange={event => { if (!event.target.value && filters.keyword) update({ keyword: undefined }); }} />
@@ -296,9 +305,9 @@ function Audit() {
         loading={actorOptions.loading} options={actorOptions.data ?? []} value={filters.actorId} onChange={actorId => update({ actorId })} />
       <DatePicker.RangePicker aria-label="Khoảng ngày" format="DD/MM/YYYY" onChange={range =>
         update({ fromDate: range?.[0]?.format('YYYY-MM-DD'), toDate: range?.[1]?.format('YYYY-MM-DD') })} />
-    </Space></Card>
+    </>} />
     {error && <Alert type="error" showIcon message={error} action={<Button onClick={() => void refresh()}>Thử lại</Button>} />}
-    <Table<AdminAuditRow> size="small" rowKey="id" loading={loading} dataSource={loading || error ? undefined : data?.items}
+    <Table<AdminAuditRow> className="admin-data-table" size="small" rowKey="id" loading={loading} dataSource={loading || error ? undefined : data?.items}
       pagination={false} locale={{ emptyText: <Empty description="Chưa có thao tác quản trị phù hợp" /> }}
       columns={[
         { title: 'Thời gian', render: (_, row) => auditTime(row) },
@@ -324,21 +333,11 @@ function Audit() {
           { label: 'Correlation ID', children: selected.correlationId || '—' },
         ]} />
         {fields.length > 0 && <Descriptions title="Trước → Sau" className="mt-5" size="small" column={1} bordered
-          items={fields.map(key => ({ key, label: ({ status: 'Trạng thái', reconciliationStatus: 'Hồ sơ đối soát', decision: 'Kết quả', amountVnd: 'Số tiền', txnRef: 'Mã giao dịch', reference: 'Tham chiếu', guideAccountId: 'Mã hướng dẫn viên', reportStatus: 'Trạng thái báo cáo', departureId: 'Mã chuyến', permissionIds: 'Mã quyền', roleIds: 'Mã vai trò', adultPrice: 'Giá người lớn', childPrice: 'Giá trẻ em', toddlerPrice: 'Giá trẻ nhỏ', infantPrice: 'Giá em bé', singleSupplementPrice: 'Phụ thu phòng đơn' } as Record<string,string>)[key] || key,
+          items={fields.map(key => ({ key, label: ({ status: 'Trạng thái', reconciliationStatus: 'Hồ sơ đối soát', decision: 'Kết quả', amountVnd: 'Số tiền', txnRef: 'Mã giao dịch', reference: 'Tham chiếu', guideAccountId: 'Mã hướng dẫn viên', reportStatus: 'Trạng thái báo cáo', departureId: 'Mã chuyến', operatingVehicleId: 'Xe phục vụ chuyến', permissionIds: 'Mã quyền', roleIds: 'Mã vai trò', adultPrice: 'Giá người lớn', childPrice: 'Giá trẻ em', toddlerPrice: 'Giá trẻ nhỏ', infantPrice: 'Giá em bé', singleSupplementPrice: 'Phụ thu phòng đơn' } as Record<string,string>)[key] || key,
             children: <div className="grid grid-cols-[1fr_auto_1fr] gap-2 break-words"><span>{showValue(before[key])}</span><span>→</span><span>{showValue(after[key])}</span></div> }))} />}
       </>}
     </Drawer>
-  </div>;
-}
-
-export function RecentAudit() {
-  const { data, loading, error } = useApiQuery(() => readAudit<{ items: AdminAuditRow[] }>('', { page: 0, size: 8 }));
-  return <Card title="Thao tác quản trị gần đây" extra={<Link to="/admin/audit">Xem tất cả</Link>}>
-    {loading ? <Skeleton active /> : error ? <Alert type="warning" message={error} />
-      : data?.items.length ? <ul className="admin-recent-audit">{data.items.map(row => <li key={row.id}>
-        <strong>{auditTarget(row)}</strong><span>{auditAction(row)}{auditTime(row)}</span>
-      </li>)}</ul> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có thao tác quản trị" />}
-  </Card>;
+  </section>;
 }
 
 export default function OperationsInsightsPanel() {

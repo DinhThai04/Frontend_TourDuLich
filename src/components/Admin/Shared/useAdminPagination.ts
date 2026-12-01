@@ -19,22 +19,31 @@ export function useAdminPagination(scope = '') {
   const tableRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const container = tableRef.current;
-    const viewport = container?.closest('.admin-content');
+    const viewport = container?.closest<HTMLElement>('.admin-content');
     if (mode !== 'auto' || !container || !viewport) return;
     let timer: number;
+    let measuredWidth = 0;
+    let tallestRow = 0;
     function measure() {
       const row = container?.querySelector('tbody tr[data-row-key]') as HTMLElement | null;
       if (!row || !viewport) return;
       const rows = Array.from(container!.querySelectorAll<HTMLElement>('tbody tr[data-row-key]'));
       const height = Math.max(...rows.map(item => item.getBoundingClientRect().height));
       if (height <= 0) return;
+      const currentWidth = viewport.offsetWidth;
+      if (currentWidth !== measuredWidth) {
+        measuredWidth = currentWidth;
+        tallestRow = 0;
+      }
+      // Keep the height sample when fitting the table removes its tallest visible row.
+      tallestRow = Math.max(tallestRow, height);
       const viewportTop = viewport.getBoundingClientRect().top;
       const beforeRows = row.getBoundingClientRect().top - viewportTop + viewport.scrollTop;
       const lastRow = rows[rows.length - 1];
       const footer = Math.max(0, container!.getBoundingClientRect().bottom - (lastRow?.getBoundingClientRect().bottom ?? 0));
       const bottomPadding = Number.parseFloat(getComputedStyle(viewport).paddingBottom) || 0;
-      const available = viewport.clientHeight - beforeRows - Math.max(64, footer + bottomPadding + 2);
-      setFit(Math.max(5, Math.min(20, Math.floor(available / height))));
+      const available = viewport.clientHeight - beforeRows - Math.max(64, footer + bottomPadding + 12);
+      setFit(Math.max(5, Math.min(20, Math.floor(available / tallestRow))));
     }
     function schedule() {
       window.clearTimeout(timer);

@@ -19,36 +19,28 @@ export default function ReportTrend<T extends string>({ points, monthly, metric,
   const label = options.find(option => option.value === metric)?.label;
   const positions = [...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])];
   const active = points.filter(point => point.value !== 0).length;
-  const line = points.map((point, index) =>
-    `${(index + 0.5) / points.length * 1000},${150 - point.value / limit * 150}`).join(' ');
   return <section className="admin-trend" aria-label="Xu hướng vận hành">
     <header className="admin-trend-head">
-      <div><h2>Xu hướng vận hành</h2><p>{active === 1 ? `Chỉ có 1 ${monthly ? 'tháng' : 'ngày'} phát sinh` : `Theo ${monthly ? 'tháng' : 'ngày'} trong kỳ`}</p></div>
+      <div><h2>{label} theo {monthly ? 'tháng' : 'ngày'}</h2><p>{monthly ? 'Tổng hợp theo tháng trong kỳ' : 'Tổng hợp theo ngày trong kỳ'}</p></div>
       <Segmented aria-label="Chỉ số biểu đồ" value={metric} onChange={onMetricChange} options={options} />
     </header>
-    {points.length ? <div className="admin-trend-plot" role="group" aria-label={active <= 7 ? 'Biểu đồ cột theo thời gian' : 'Biểu đồ đường theo thời gian'}>
+    {active > 0 ? <div className="admin-trend-plot" role="group" aria-label="Biểu đồ cột theo thời gian">
       <div className="admin-trend-scale" aria-hidden="true">{[4, 3, 2, 1, 0].map(multiplier =>
         <span key={multiplier}>{new Intl.NumberFormat('vi-VN', { notation: 'compact', maximumFractionDigits: 1 }).format(tick * multiplier)}</span>)}</div>
       <div className="admin-trend-columns">
-        {active > 7 && <svg className="admin-trend-area" viewBox="0 0 1000 150" preserveAspectRatio="none" aria-hidden="true">
-          <polyline points={line} fill="none" stroke="#1F7A6E" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-          {points.map((point, index) => point.value !== 0 && <circle key={point.period}
-            cx={(index + 0.5) / points.length * 1000} cy={150 - point.value / limit * 150} r={4} fill="#1F7A6E" />)}
-        </svg>}
         {points.map(point => {
           const date = dayjs(point.period).format(monthly ? 'MM/YYYY' : 'DD/MM/YYYY');
           return <Tooltip key={point.period} trigger={['hover', 'focus']} title={<>{date}<br />{label} · {format(point.value)}</>}>
             <button type="button" className="admin-trend-slot" tabIndex={point.value ? 0 : -1}
               aria-label={`${date}, ${label}, ${format(point.value)}`}>
-              {active <= 7 && point.value > 0 && <span className="admin-trend-bar" style={{ height: `${100 * point.value / limit}%` }} />}
+              {point.value > 0 && <span className="admin-trend-bar" style={{ height: `${100 * point.value / limit}%` }} />}
             </button>
           </Tooltip>;
         })}
       </div>
-      <div className="admin-trend-periods">{positions.map(index => points[index] && <span key={index}>
-        {dayjs(points[index].period).format(monthly ? 'MM/YYYY' : 'DD/MM')}
+      <div className={monthly ? 'admin-trend-periods monthly' : 'admin-trend-periods'} style={monthly ? { gridTemplateColumns: `repeat(${points.length}, minmax(0, 1fr))` } : undefined}>{(monthly ? points.map((_, index) => index) : positions).map(index => points[index] && <span key={index}>
+        {monthly ? `T${dayjs(points[index].period).month() + 1}` : dayjs(points[index].period).format('DD/MM')}
       </span>)}</div>
-    </div> : <p className="admin-chart-note">Chưa có dữ liệu theo thời gian trong kỳ.</p>}
-    {points.length > 0 && active === 0 && <p className="admin-chart-note">Không có phát sinh trong kỳ này</p>}
+    </div> : <div className="admin-chart-empty">Không có phát sinh trong kỳ này</div>}
   </section>;
 }

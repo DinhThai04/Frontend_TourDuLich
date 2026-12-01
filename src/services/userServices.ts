@@ -38,10 +38,6 @@ export const getUserById = (id: number | string): Promise<ApiResponse<User>> => 
   return axiosClient.get(`auth/users/${id}`);
 };
 
-export const getAllUsers = (query?: ListQuery): Promise<ApiResponse> => {
-  return axiosClient.get(`/auth/users/list`, { params: listPageParams(query) });
-};
-
 /** Display labels only; booking staff do not need access to the full user directory. */
 export async function getUserDisplayNames(ids: (string | number | undefined)[]): Promise<Record<string, string>> {
   const unique = [...new Set(ids.map(String).filter(id => /^[1-9]\d*$/.test(id)))];
@@ -54,6 +50,7 @@ export async function getUserDisplayNames(ids: (string | number | undefined)[]):
   }
   return names;
 }
+
 export const getListUser = (query?: ListQuery): Promise<ApiResponse<User[]>> => {
   return axiosClient.get(`/auth/users/list`, { params: listPageParams(query) });
 };
@@ -83,6 +80,7 @@ export const updateUser = (data: IUserUpdate & { roleId?: number }, id: number |
   if (data.username) formData.append('username', data.username);
   if (data.phone) formData.append('phone', data.phone);
   if (data.address) formData.append('address', data.address);
+  if (data.dateOfBirth) formData.append('dateOfBirth', data.dateOfBirth);
   if (data.roleId) formData.append('roleId', String(data.roleId));
 
   return axiosClient.post(`auth/users/UpdateUser/${id}`, formData, {

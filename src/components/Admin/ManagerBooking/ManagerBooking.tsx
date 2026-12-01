@@ -22,7 +22,7 @@ import { formatCurrencyVND, formatDate, isListCapped } from '@/utils';
 import { passengerLabel } from '@/utils/booking';
 import { settledRows } from '@/utils/settledRows';
 import { useApiQuery } from '@/hooks';
-import { Alert, Tag, Drawer, Button, DatePicker, Select, Space, Descriptions, Empty, Tabs, message } from 'antd';
+import { Alert, Tag, Drawer, Button, DatePicker, Select, Descriptions, Empty, Tabs, message } from 'antd';
 import { useHasPermission } from '@/config/useHasPermission';
 import { ALL_PERMISSIONS as P } from '@/config/permissions';
 
@@ -257,7 +257,7 @@ const ManagerBooking: React.FC = () => {
         dataSource={status ? scopedRows.filter(row => lifecycle(row) === status) : scopedRows}
         rowKey="id"
         search={false}
-        toolBarRender={() => [<Space key="lookup" wrap>
+        tableFilters={<>
           <AdminLookup value={bookingId ?? ''} maxLength={10} placeholder="Nhập mã đơn"
             onLookup={id => { if (!id || /^[1-9][0-9]{0,9}$/.test(id) && Number(id) <= 2147483647) setParams(id ? { bookingId: id } : {}, { replace: true }); }} />
           <Select aria-label="Tour" showSearch optionFilterProp="label" allowClear placeholder="Tour" value={tourFilter} onChange={setTourFilter}
@@ -268,7 +268,7 @@ const ManagerBooking: React.FC = () => {
           {(bookingId || tourFilter || range || paymentFilter || status) && <Button onClick={() => {
             setParams({}); setTourFilter(undefined); setRange(null); setPaymentFilter(undefined); setStatus(undefined);
           }}>Xóa lọc</Button>}
-        </Space>]}
+        </>}
         pagination={adminPagination('đơn')}
       />
 

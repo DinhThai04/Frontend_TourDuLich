@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, Card, DatePicker, Empty, Select, Space, Tabs, Tooltip, message } from 'antd';
+import { Alert, Button, DatePicker, Empty, Select, Tabs, Tooltip, message } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { Link, useSearchParams } from 'react-router-dom';
 import axios from '@/api/axios';
@@ -7,7 +7,7 @@ import type { ApiResponse } from '@/types/api';
 import AdminLookup from '@/components/Admin/Shared/AdminLookup';
 import AdminPagination from '@/components/Admin/Shared/AdminPagination';
 import { useAdminPagination } from '@/components/Admin/Shared/useAdminPagination';
-import { AdminTable } from '@/components/Admin/Shared/AdminTable';
+import { AdminTable, AdminTableToolbar } from '@/components/Admin/Shared/AdminTable';
 import { AdminStatus } from '@/components/Admin/Shared/AdminStatus';
 import { formatAdminDatetime } from '@/components/Admin/Shared/adminDate';
 import { useApiQuery } from '@/hooks';
@@ -135,7 +135,7 @@ export default function AdminInbox({ payment, changes, integrity, operations }: 
     }
   }
 
-  return <Card><div ref={tableRef} className="admin-inbox-body">
+  return <section ref={tableRef} className="admin-table-card admin-table-frame admin-inbox-body">
     <Tabs activeKey={kind} onChange={category => setParams({ category, page: '1', size: String(mode) })} items={[
       { key: 'ALL', label: `Tất cả${data ? ` (${data.queues.reduce((sum, item) => sum + item.first.total, 0)})` : ''}` },
       ...kinds.map(key => {
@@ -143,7 +143,10 @@ export default function AdminInbox({ payment, changes, integrity, operations }: 
         return { key, label: `${names[key]}${count == null ? '' : ` (${count})`}` };
       }),
     ]} />
-    <Space wrap>
+    <AdminTableToolbar title="Danh sách công việc" actions={<>
+      {kind === 'INTEGRITY' && <Button loading={scanning} onClick={() => void scan()}>Quét lại</Button>}
+      <Tooltip title="Làm mới"><Button aria-label="Làm mới" icon={<ReloadOutlined />} loading={loading} onClick={() => { setScanResult(undefined); void refresh(); }} /></Tooltip>
+    </>} filters={<>
       <AdminLookup value={bookingId ? String(bookingId) : ''} placeholder="Mã đơn"
         onLookup={value => {
           const digits = value.replace(/^#/, '');
@@ -157,9 +160,7 @@ export default function AdminInbox({ payment, changes, integrity, operations }: 
         setDay(value?.format('YYYY-MM-DD'));
         if (page !== 1) change(1);
       }} />
-      <Tooltip title="Làm mới"><Button aria-label="Làm mới" icon={<ReloadOutlined />} loading={loading} onClick={() => { setScanResult(undefined); void refresh(); }} /></Tooltip>
-      {kind === 'INTEGRITY' && <Button loading={scanning} onClick={() => void scan()}>Quét lại</Button>}
-    </Space>
+    </>} />
     {kind === 'INTEGRITY' && data?.checkedAt && <p className="admin-muted">Quét lần cuối {formatAdminDatetime(data.checkedAt)}.</p>}
     {error && <Alert showIcon type="error" message={error} />}
     <AdminTable<Work> rowKey="id" pagination={false} loading={loading} dataSource={data?.rows}
@@ -171,5 +172,5 @@ export default function AdminInbox({ payment, changes, integrity, operations }: 
         { title: 'Thao tác', render: (_, row) => <Link to={row.href}>Xử lý</Link> },
       ]} />
     {data && <AdminPagination mode={mode} page={data.current} size={size} total={data.total} onChange={change} />}
-  </div></Card>;
+  </section>;
 }

@@ -110,7 +110,7 @@ export default function AdminNotifications({ onCount }: { onCount: (count: numbe
         </Space>
       }
     >
-      <Badge offset={[-2, 2]} count={data?.count || (data?.partial ? '!' : 0)} color="#176258">
+      <Badge className="admin-notification-badge" offset={[6, -6]} count={data?.count || (data?.partial ? '!' : 0)} color="#176258">
         <Button icon={<BellOutlined />} aria-label="Thông báo việc cần xử lý" title="Thông báo việc cần xử lý" />
       </Badge>
     </Popover>
