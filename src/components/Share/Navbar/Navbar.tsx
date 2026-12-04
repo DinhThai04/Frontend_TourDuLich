@@ -51,7 +51,6 @@ export default function Navbar({ allowLeave = () => true }: { allowLeave?: () =>
   const userItems = [
     { key: 'profile', label: <Link to="/profile">Hồ sơ</Link> },
     { key: 'bookings', label: <Link to="/profile#don-dat-tour">Đơn đặt chỗ</Link> },
-    { key: 'support', label: <Link to="/profile#yeu-cau-ho-tro">Yêu cầu hỗ trợ</Link> },
     ...(isTourGuide ? [{ key: 'assigned-departures', label: <Link to="/van-hanh-chuyen">Chuyến được phân công</Link> }] : []),
     ...(hasPermission(user, ADMIN_ACCESS) ? [{ key: 'admin', label: <Link to="/admin">Trang quản trị</Link> }] : []),
     { type: 'divider' as const },
@@ -193,9 +192,6 @@ export default function Navbar({ allowLeave = () => true }: { allowLeave?: () =>
               </Link>
               <Link to="/profile#don-dat-tour" className="px-3 py-2 rounded-lg text-[15px] text-[#1F2937] no-underline hover:bg-[#F8FAFA]">
                 Đơn đặt chỗ
-              </Link>
-              <Link to="/profile#yeu-cau-ho-tro" className="px-3 py-2 rounded-lg text-[15px] text-[#1F2937] no-underline hover:bg-[#F8FAFA]">
-                Yêu cầu hỗ trợ
               </Link>
               {isTourGuide && (
                 <Link to="/van-hanh-chuyen" className="px-3 py-2 rounded-lg text-[15px] text-[#1F2937] no-underline hover:bg-[#F8FAFA]">

@@ -5,17 +5,15 @@ import AccountTop from '@/components/Profile/Left/AccountTop';
 import AccountBody from '@/components/Profile/Left/AccountBody';
 import AccountContent from '@/components/Profile/Right/AccountContent';
 
-type ProfileTab = 'info' | 'bookings' | 'support';
+type ProfileTab = 'info' | 'bookings';
 
 function tabFromHash(hash: string): ProfileTab {
   if (hash === '#don-dat-tour') return 'bookings';
-  if (hash === '#yeu-cau-ho-tro') return 'support';
   return 'info';
 }
 
 const ProfilePage = () => {
-  const { hash, search } = useLocation();
-  const supportBookingId = Number(new URLSearchParams(search).get('bookingId'));
+  const { hash } = useLocation();
   const navigate = useNavigate();
   const [activeMenu, setActiveMenu] = useState<ProfileTab>(() => tabFromHash(hash));
 
@@ -23,10 +21,10 @@ const ProfilePage = () => {
     setActiveMenu(tabFromHash(hash));
   }, [hash]);
 
-  const handleSelectMenu = (tab: ProfileTab, bookingId?: number) => {
+  const handleSelectMenu = (tab: ProfileTab) => {
     setActiveMenu(tab);
-    const nextHash = tab === 'bookings' ? '#don-dat-tour' : tab === 'support' ? '#yeu-cau-ho-tro' : '';
-    navigate({ pathname: '/profile', hash: nextHash, search: bookingId ? `?bookingId=${bookingId}` : '' }, { replace: true });
+    const nextHash = tab === 'bookings' ? '#don-dat-tour' : '';
+    navigate({ pathname: '/profile', hash: nextHash }, { replace: true });
   };
 
   return (
@@ -38,7 +36,7 @@ const ProfilePage = () => {
             <AccountBody activeMenu={activeMenu} setActiveMenu={handleSelectMenu} />
           </aside>
           <section className="min-w-0">
-            <AccountContent activeMenu={activeMenu} supportBookingId={supportBookingId || undefined} onOpenSupport={(id) => handleSelectMenu('support', id)} />
+            <AccountContent activeMenu={activeMenu} />
           </section>
         </div>
       </Container>
