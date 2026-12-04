@@ -1,0 +1,221 @@
+name: Frontend CD
+
+# ==============================================================================
+# Continuous Delivery Pipeline cho SGU Tour Frontend (React + Vite + Nginx)
+#
+# Chuỗi thực thi tuần tự:
+#   1. verify         — Lint (ESLint), Typecheck + Production Build (Vite) & Unit Tests (16 suites).
+#   2. publish-image  — Build Nginx container image, chạy Container Smoke Test (chứng minh
+#                       container phục vụ SPA + Security Headers thực tế) rồi push lên GHCR.
+#   3. deploy-staging — Hook triển khai tự động qua SSH lên VPS khi bật DEPLOY_ENABLED=true.
+# ==============================================================================
+
+on:
+  push:
+    branches: ['main']
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      push_image:
+        description: 'Đẩy Frontend Docker image lên GHCR (ghcr.io)'
+        type: boolean
+        default: true
+
+concurrency:
+  group: frontend-cd-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  # ----------------------------------------------------------------------------
+  # STAGE 1: Pre-release Quality Gate (Lint + Build + 16 Test Suites)
+  # ----------------------------------------------------------------------------
+  verify:
+    name: 1. Quality Gate (Lint, Build & Unit Tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: TypeScript & Vite production build
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+        run: npm run build
+
+      - name: Run 16 automated test suites
+        run: npm test
+
+  # ----------------------------------------------------------------------------
+  # STAGE 2: Build Image, Run Nginx Container Smoke Test & Push to GHCR
+  # ----------------------------------------------------------------------------
+  publish-image:
+    name: 2. Container Smoke Test & Publish → GHCR
+    runs-on: ubuntu-latest
+    needs: [verify]
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Lowercase repository owner for GHCR image path
+        id: repo
+        run: echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build local Docker image for Nginx smoke test
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: sgu-tour-frontend:smoke
+          build-args: |
+            VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          cache-from: type=gha,scope=sgu-tour-frontend
+          cache-to: type=gha,mode=max,scope=sgu-tour-frontend
+
+      - name: Run Nginx SPA & Security Header Smoke Test
+        shell: bash
+        run: |
+          set -euo pipefail
+          # nginx.conf configures resolver 127.0.0.11 (Docker embedded DNS on user-defined bridge)
+          docker network create fe-smoke-net
+          docker run -d --name fe-smoke --network fe-smoke-net -p 127.0.0.1:18080:80 sgu-tour-frontend:smoke
+
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:18080/ >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+
+          # 1. Verify root serves React index.html
+          html=$(curl -fsS http://127.0.0.1:18080/)
+          echo "$html" | grep -q '<div id="root">'
+          echo "PASS: / serves React SPA entry"
+
+          # 2. Verify SPA fallback route (/tours -> 200)
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:18080/tours)
+          [ "$code" = "200" ]
+          echo "PASS: SPA fallback /tours returned HTTP $code"
+
+          # 3. Verify Security Headers (X-Frame-Options, nosniff, CSP)
+          headers=$(curl -fsSI http://127.0.0.1:18080/)
+          echo "$headers" | grep -qi 'X-Frame-Options: DENY'
+          echo "$headers" | grep -qi 'X-Content-Type-Options: nosniff'
+          echo "$headers" | grep -qi 'Content-Security-Policy:'
+          echo "PASS: Security headers verified"
+
+      - name: Tear down smoke container
+        if: always()
+        run: |
+          docker rm -f fe-smoke >/dev/null 2>&1 || true
+          docker network rm fe-smoke-net >/dev/null 2>&1 || true
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.push_image }}
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract OCI metadata (tags & labels)
+        id: meta
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.push_image }}
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ steps.repo.outputs.owner }}/sgu-tour-frontend
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-,format=short
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          labels: |
+            org.opencontainers.image.title=SGU Tour - Frontend
+            org.opencontainers.image.vendor=SGU Tour Team
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: Push Frontend Docker image to GHCR
+        id: push
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.push_image }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          cache-from: type=gha,scope=sgu-tour-frontend
+          cache-to: type=gha,mode=max,scope=sgu-tour-frontend
+
+      - name: Write image digest to CD summary
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.push_image }}
+        run: |
+          {
+            echo "### Published \`sgu-tour-frontend\`"
+            echo "- **Tags:** \`$(echo '${{ steps.meta.outputs.tags }}' | tr '\n' ', ')\`"
+            echo "- **Digest:** \`${{ steps.push.outputs.digest }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ----------------------------------------------------------------------------
+  # STAGE 3: Optional Continuous Deployment Hook (SSH Rolling Update to VPS)
+  # ----------------------------------------------------------------------------
+  deploy-staging:
+    name: 3. Deploy Frontend to Staging VPS (Optional)
+    runs-on: ubuntu-latest
+    needs: [publish-image]
+    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
+    environment: staging
+    timeout-minutes: 10
+    steps:
+      - name: Deploy published Frontend GHCR image via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          script: |
+            set -euo pipefail
+            cd "${{ secrets.DEPLOY_PATH }}"
+            echo "${{ secrets.GHCR_READ_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            SHORT_SHA="$(echo '${{ github.sha }}' | cut -c1-7)"
+            export IMAGE_TAG="sha-${SHORT_SHA}"
+            export GHCR_OWNER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+            docker compose -f docker-compose.yml -f docker-compose.ghcr.yml pull frontend
+            docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d --no-deps frontend
+            for i in $(seq 1 20); do
+              if curl -fsS http://127.0.0.1/ >/dev/null 2>&1; then
+                echo "Frontend deploy verified healthy!"
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "ERROR: Frontend post-deploy healthcheck failed"
+            exit 1
