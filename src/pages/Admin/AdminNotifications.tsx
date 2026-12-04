@@ -14,7 +14,7 @@ import type { ApiResponse } from '@/types/api';
 
 export default function AdminNotifications({ onCount }: { onCount: (count: number, partial: boolean) => void }) {
   const payment = useHasPermission(P.PAYMENT_RECONCILIATION.GET_LIST);
-  const changes = useHasPermission(P.BOOKING_CHANGES.READ);
+  const changes = false; // Tạm ẩn tính năng dời lịch trên UI
   const integrity = useHasPermission(P.BOOKINGS.GET_ALL);
   const departuresOps = useHasPermission({ anyOf: ['DEPARTURES_OPERATE', 'TRIP_REPORTS_REVIEW'] });
   const { pathname } = useLocation();

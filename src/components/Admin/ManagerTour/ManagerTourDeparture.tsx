@@ -7,7 +7,6 @@ import { departureListStatus, departureStatusOptions, guideFilterFor } from './d
 import { adminDayKey, formatAdminDatetime } from '../Shared/adminDate';
 import type { Dayjs } from 'dayjs';
 import { AdminProTable as ProTable } from '@/components/Admin/Shared/AdminTable';
-import ScheduleChangesPanel from './ScheduleChangesPanel';
 import { useEffect, useRef, useState } from 'react';
 import { PlusOutlined, CalendarOutlined, TeamOutlined, EnvironmentOutlined, UserSwitchOutlined, PlayCircleOutlined, ShopOutlined } from '@ant-design/icons';
 import { Button, Input, Modal, message, Alert, DatePicker, Progress, Select, Space, Tooltip } from 'antd';
@@ -41,7 +40,6 @@ export default function ManagerTourDeparture() {
   const focusDepartureId = Number(search.get('departureId')) || null;
   const openOperation = search.get('operation') === '1';
   const pickupBookingId = Number(search.get('pickupBookingId')) || undefined;
-  const incidentDepartureId = Number(search.get('incidentDepartureId')) || undefined;
   const focusRequestId = Number(search.get('requestId')) || undefined;
   const tourDeparturesPath = routeTourId ? `/admin/tours/${tourId}/departures` : tourId ? `/admin/managerTour/tourDeparture?tourId=${tourId}` : '/admin/departures';
   const [openAdd, setOpenAdd] = useState(false);
@@ -317,8 +315,7 @@ export default function ManagerTourDeparture() {
           <DepartureContext key={departure.id} tourId={departure.tourId} departure={departure} />)}
       </div>}
     </Modal>
-    {tourId && !focusDepartureId && <div className={focusRequestId ? undefined : "mt-5"}><ScheduleChangesPanel tourId={tourId} focusRequestId={focusRequestId} incidentDepartureId={incidentDepartureId}
-      onChanged={() => { if (!focusRequestId) void reload(); }} /></div>}
+    {/* ScheduleChangesPanel tạm ẩn trên UI (tính năng dời lịch chuyển sang hướng phát triển mở rộng) */}
     <Modal
       title={assignDeparture ? `Phân công HDV · ${assignDeparture.tourCode || `#${assignDeparture.id}`}` : 'Phân công hướng dẫn viên'}
       open={!!assignDeparture}

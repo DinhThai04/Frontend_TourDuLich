@@ -1,9 +1,9 @@
-import { CustomerServiceOutlined, FileTextOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons';
+import { FileTextOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons';
 import { message } from 'antd';
 import { useAppDispatch } from '@/store/hooks';
 import { logoutUser } from '@/store/slices/authSlice';
 
-type ProfileTab = 'info' | 'bookings' | 'support';
+type ProfileTab = 'info' | 'bookings';
 
 interface IProps {
   activeMenu: ProfileTab;
@@ -16,7 +16,6 @@ const AccountBody = ({ activeMenu, setActiveMenu }: IProps) => {
   const items: { key: ProfileTab; label: string; icon: React.ReactNode }[] = [
     { key: 'info', label: 'Thông tin tài khoản', icon: <UserOutlined /> },
     { key: 'bookings', label: 'Đơn đặt chỗ', icon: <FileTextOutlined /> },
-    { key: 'support', label: 'Yêu cầu hỗ trợ', icon: <CustomerServiceOutlined /> },
   ];
 
   const handleLogout = async () => {

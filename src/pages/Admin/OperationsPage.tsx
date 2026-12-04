@@ -123,7 +123,7 @@ export default function OperationsPage() {
   const canOperateDepartures = useHasPermission({ anyOf: ['DEPARTURES_OPERATE', 'TRIP_REPORTS_REVIEW'] });
   const canReconcile = useHasPermission(P.PAYMENT_RECONCILIATION.GET_LIST);
   const canSeeDepartures = useHasPermission(P.TOUR_DEPARTURES.GET_LIST);
-  const canSeeChanges = useHasPermission(P.BOOKING_CHANGES.READ);
+  const canSeeChanges = false; // Tạm ẩn tính năng dời lịch trên UI (chuyển sang hướng phát triển mở rộng)
   const departures = canSeeDepartures && view === 'dashboard';
 
   const priority = (canReconcile || (canSeeChanges && canSeeDepartures) || canOperateDepartures)
@@ -132,7 +132,7 @@ export default function OperationsPage() {
 
   return <div className="admin-dashboard">
     <AdminPageHeader title={view === 'dashboard' ? 'Tổng quan' : view === 'inbox' ? 'Hộp công việc' : 'Nhật ký quản trị'}
-      description={view === 'dashboard' ? 'Theo dõi thu, hoàn tiền và lịch khởi hành.' : view === 'inbox' ? 'Theo dõi cảnh báo chuyến đi, đối soát, yêu cầu dời lịch và đơn cần rà soát.' : 'Truy vết thao tác thay đổi dữ liệu của quản trị viên và nhân viên.'} />
+      description={view === 'dashboard' ? 'Theo dõi thu, hoàn tiền và lịch khởi hành.' : view === 'inbox' ? 'Theo dõi cảnh báo chuyến đi, đối soát và đơn cần rà soát.' : 'Truy vết thao tác thay đổi dữ liệu của quản trị viên và nhân viên.'} />
     {view === 'dashboard' ? <>
       {canSeeBookings && canSeeInvoices && <Report />}
       {canSeeBookings && <RecentBookings />}

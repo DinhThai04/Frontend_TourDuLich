@@ -1,23 +1,18 @@
 import Info from './Info';
 import History from './History';
-import BookingChangesPanel from './BookingChangesPanel';
 
-type ProfileTab = 'info' | 'bookings' | 'support';
+type ProfileTab = 'info' | 'bookings';
 
 interface IProps {
   activeMenu: ProfileTab;
-  onOpenSupport?: (bookingId?: number) => void;
-  supportBookingId?: number;
 }
 
-const AccountContent = ({ activeMenu, onOpenSupport, supportBookingId }: IProps) => {
+const AccountContent = ({ activeMenu }: IProps) => {
   switch (activeMenu) {
     case 'info':
       return <Info />;
     case 'bookings':
-      return <History onOpenSupport={onOpenSupport} />;
-    case 'support':
-      return <BookingChangesPanel initialBookingId={supportBookingId} />;
+      return <History />;
     default:
       return <Info />;
   }

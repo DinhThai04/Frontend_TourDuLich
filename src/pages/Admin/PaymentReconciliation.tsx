@@ -181,7 +181,7 @@ export default function PaymentReconciliation() {
         {!focused && <Tabs activeKey={view} onChange={value => { change(1); setView(value); }} items={[
           { key: 'ACTIONABLE', label: 'Cần xử lý' }, { key: 'HISTORY', label: 'Đã ghi nhận' },
         ]} />}
-        <AdminTableToolbar title="Hồ sơ VNPay và MoMo"
+        <AdminTableToolbar title="Hồ sơ giao dịch VNPay"
           actions={<Tooltip title="Làm mới"><Button aria-label="Làm mới" icon={<ReloadOutlined />} loading={loading} onClick={() => void load()} /></Tooltip>}
           filters={<AdminLookup value={focusedRef ?? (focusedBooking ? String(focusedBooking) : '')}
             onLookup={value => {
